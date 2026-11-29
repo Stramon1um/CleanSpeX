@@ -1,5 +1,31 @@
 # Changelog
 
+## Desktop app 0.1.0 (2026-11-29)
+
+First version of the desktop application (`desktop/`, Python and Qt), tested on macOS.
+
+### Same as the web app
+- Reading the PlantEye file, daily mean per plant, grouping by treatment, genotype or both, bench map with pot exclusion, colours by value or deviation from the group, possible outliers, time-series and day charts, cleaned and final CSV. The Python functions give the same numbers as the R functions of the web app on the example data (checked by the tests).
+
+### New
+- **Statistics**: ANOVA + Tukey HSD or Kruskal-Wallis + Mann-Whitney (Holm) on any day, with Shapiro-Wilk, Levene and significance letters; two-way tests (type II, Scheirer-Ray-Hare) for treatment × genotype; the same test on every day, adjusted across days with Holm's method, with stars on the time course.
+- **Mixed model** over the days: value ~ group × day + (1 | plant), likelihood-ratio tests of type II, estimated means and comparisons within each day; optional logarithm. Checked against lme4.
+- **Growth**: area under the curve and absolute and relative growth rates per plant, compared between groups.
+- **Correlation matrix and PCA biplot**.
+- **Report** as PDF, Word or HTML: bench map and charts with captions written from the data (editable), tables of the tests, of the mixed model and of the excluded pots with their reasons.
+- **Export for R and Python**: long CSV with example scripts (lme4/lmerTest/emmeans, statsmodels).
+- **Project files** (`.cleanspex`): the data and every choice, to reopen or share.
+- Reason for every excluded pot, undo and redo of the exclusions, order and colours of the groups, light and dark theme, user manual.
+
+### Same numbers as the web app
+- The outlier check uses the corrected comparison with the previous scan day (see the web app entry below): on the example data the Python and the R functions give the same daily means, group means, map values and outliers.
+
+## Web app, not released yet
+
+### Fixed
+- **Unusual change from the previous day** (outlier check). Up to v1.3 each plant was compared with the wrong day: the rows of the first scan day were dropped when the previous day was looked up and the dates shifted, so the change was 0 on the intermediate days and the last day was compared with the first. Now every scan day is compared with the one before, as the README describes. On the example data the sick plant is flagged from the day it gets sick (one day earlier than before); grouped by treatment × genotype (8 plants per group) two healthy plants also come out just beyond the limit on one day.
+- New test of the change from the previous day on three days.
+
 ## v1.3 (2026-11-11)
 
 ### New

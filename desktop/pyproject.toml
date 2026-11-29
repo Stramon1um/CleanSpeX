@@ -1,0 +1,36 @@
+[project]
+name = "cleanspex"
+version = "0.1.0"
+description = "Cleaning, exploration, statistics and reports for PlantEye spectral phenotyping data"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Mauro Maver" }]
+dependencies = [
+    "PySide6>=6.7",
+    "numpy",
+    "scipy",
+    "pandas",
+    "matplotlib",
+    "statsmodels",
+    "python-docx",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-qt", "pyinstaller", "babel"]
+
+[project.gui-scripts]
+cleanspex = "cleanspex.app:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["cleanspex*"]
+
+[tool.setuptools.package-data]
+cleanspex = ["resources/*", "locale/*/LC_MESSAGES/*.mo"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+qt_api = "pyside6"

@@ -8,3 +8,11 @@
 
 **/*.quarto_ipynb
 .positai
+
+# app desktop (Python)
+desktop/.venv/
+desktop/build/
+desktop/dist/
+__pycache__/
+*.egg-info/
+.pytest_cache/

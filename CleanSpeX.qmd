@@ -1373,7 +1373,10 @@ find_outliers <- function(daily_df, param, selected_units, z = OUTLIER_Z,
   if (!nrow(d)) return(empty)
   x <- if (all(d$value > 0)) log(d$value) else d$value
   dates <- sort(unique(daily_df$date))
-  prev  <- dates[match(d$date, dates) - 1]
+  # Giorno di scansione precedente, NA per il primo. Non dates[pos - 1]: l'indice 0
+  # scarterebbe le righe del primo giorno e paste() riciclerebbe le date sfasate.
+  pos   <- match(d$date, dates)
+  prev  <- dates[ifelse(pos > 1, pos - 1, NA)]
   key   <- paste(d$unit, format(d$date))
   delta <- x - x[match(paste(d$unit, format(prev)), key)]
   grp   <- paste(d$treatment, format(d$date), sep = "\r")

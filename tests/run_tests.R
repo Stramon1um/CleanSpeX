@@ -283,13 +283,17 @@ ok("mappa: id sicuro per JavaScript", grepl("toggleVaso('1_1_1_x')", make_bench_
 sick <- "1:6:3"
 for (gb in GROUP_BY) {
   fl <- find_outliers(apply_grouping(dd, gb), "Height mm", unique(dd$unit))
+  fs <- fl[fl$unit == sick, ]
   ok(paste("esempio: la pianta malata è il primo outlier dell'altezza,", gb), nrow(fl) > 0 && fl$unit[1] == sick)
-  ok(paste("esempio: nessun altro outlier dell'altezza,", gb), all(fl$unit == sick))
-  ok(paste("esempio: segnalata solo dopo che si è ammalata,", gb), all(fl$date >= as.Date("2026-03-05")))
+  ok(paste("esempio: segnalata dal giorno in cui si ammala, non prima,", gb), min(fs$date) == as.Date("2026-03-05"))
+  ok(paste("esempio: valore e variazione anomali,", gb), setequal(fs$type, c("level", "jump")) && all(fs$z < 0))
+  # con 8 piante per gruppo (trattamento x genotipo) due piante sane escono appena oltre la
+  # soglia in un giorno; con 16 piante per gruppo nessun'altra
+  altri <- fl[fl$unit != sick, ]
+  ok(paste("esempio: nessun altro outlier netto dell'altezza,", gb),
+     if (gb == "both") all(abs(altri$z) < 4) else nrow(altri) == 0)
 }
-fl <- find_outliers(gdd, "Height mm", unique(dd$unit))
-ok("esempio: valore e variazione anomali", setequal(fl$type, c("level", "jump")) && all(fl$z < 0))
-ok("esempio: vaso escluso, niente outlier", nrow(find_outliers(gdd, "Height mm", setdiff(unique(dd$unit), sick))) == 0)
+ok("esempio: vaso escluso, niente outlier", nrow(find_outliers(dd, "Height mm", setdiff(unique(dd$unit), sick))) == 0)
 ok("parametro assente", nrow(find_outliers(gdd, "boh", unique(dd$unit))) == 0)
 ok("nessun vaso selezionato", nrow(find_outliers(gdd, "Height mm", character(0))) == 0)
 ok("parametri negativi (PSRI)", any(find_outliers(gdd, "PSRI", unique(dd$unit))$unit == sick))
@@ -303,6 +307,16 @@ od$v <- 100; od$v[od$unit == "u01"] <- 150
 ok("MAD nulla: si usa lo scarto medio", "u01" %in% find_outliers(od, "v", unique(od$unit))$unit)
 od$v <- 100
 ok("valori tutti uguali: nessun outlier", nrow(find_outliers(od, "v", unique(od$unit))) == 0)
+# Variazione dal giorno precedente su tre giorni: u01 cala il secondo giorno e poi cresce come
+# le altre. Fino alla v1.3 il confronto era con il giorno sbagliato (nessun salto il secondo
+# giorno, uno falso il terzo).
+o3 <- expand.grid(unit = sprintf("u%02d", 1:12), date = as.Date("2024-03-01") + 0:2, stringsAsFactors = FALSE)
+o3$treatment <- rep(rep(c("A", "B", "C"), each = 4), 3)
+o3$v <- (100 + rep(c(0, 1, 2, 3), 9)) * 1.1^as.numeric(o3$date - min(o3$date)) * (1 + 0.01 * sin(1:36))
+o3$v[o3$unit == "u01" & o3$date > min(o3$date)] <- 0.6 * o3$v[o3$unit == "u01" & o3$date > min(o3$date)]
+j3 <- find_outliers(o3, "v", unique(o3$unit))
+j3 <- j3[j3$type == "jump", ]
+ok("salto riconosciuto il giorno in cui avviene", nrow(j3) == 1 && j3$unit == "u01" && j3$date == as.Date("2024-03-02"))
 
 cat("\nFalliti:", fails, "\n")
 if (fails > 0) quit(status = 1)

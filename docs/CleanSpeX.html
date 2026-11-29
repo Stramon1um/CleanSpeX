@@ -1492,7 +1492,10 @@ find_outliers &lt;- function(daily_df, param, selected_units, z = OUTLIER_Z,
   if (!nrow(d)) return(empty)
   x &lt;- if (all(d$value &gt; 0)) log(d$value) else d$value
   dates &lt;- sort(unique(daily_df$date))
-  prev  &lt;- dates[match(d$date, dates) - 1]
+  # Giorno di scansione precedente, NA per il primo. Non dates[pos - 1]: l'indice 0
+  # scarterebbe le righe del primo giorno e paste() riciclerebbe le date sfasate.
+  pos   &lt;- match(d$date, dates)
+  prev  &lt;- dates[ifelse(pos &gt; 1, pos - 1, NA)]
   key   &lt;- paste(d$unit, format(d$date))
   delta &lt;- x - x[match(paste(d$unit, format(prev)), key)]
   grp   &lt;- paste(d$treatment, format(d$date), sep = "\r")

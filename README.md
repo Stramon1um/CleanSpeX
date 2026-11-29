@@ -10,6 +10,10 @@ CleanSpeX is a free, browser-based application for cleaning, exploring, and expo
 
 CleanSpeX addresses a recurring need in spectral phenotyping workflows: the raw PlantEye output file contains multiple scans per plant and per day that must be aggregated, and the large number of available parameters requires careful selection before downstream analysis. The application automates per-scan aggregation to daily means, provides an interactive bench map for spatial inspection, outlier flagging and pot exclusion, and offers time-series and boxplot visualisations of the cleaned data by treatment, genotype or both. Final export is available in wide or long format CSV, filtered to the selected parameters and pots. CleanSpeX is available in English, Italian, Spanish, and French.
 
+## Desktop app
+
+The same pipeline is also a desktop application (Python, tested on macOS, written to be built for Windows and Linux too), in [`desktop/`](desktop/README.md). Besides the steps of the web app it has statistics and a report: ANOVA or Kruskal-Wallis with significance letters on any day, two-way tests for treatment × genotype, tests on every day with Holm's adjustment, a linear mixed model over the days with the plant as random effect, growth rates and area under the curve per plant, correlation matrix and PCA, a report as PDF, Word or HTML with captions written from the data, an export for R and Python with ready-made scripts, and project files that keep excluded pots (with the reason) and every choice. See the [user manual](desktop/docs/MANUAL.md).
+
 ## Privacy
 
 Your data never leave your computer. The file you load is processed locally by R compiled to WebAssembly (WebR); nothing is sent to a server. The first launch may take a few seconds while the R environment loads.
