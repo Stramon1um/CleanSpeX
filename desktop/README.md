@@ -21,7 +21,8 @@ example data and prints `OK`.
 
 ## Development
 
-Python 3.11+, PySide6 (Qt), NumPy, SciPy, pandas, statsmodels, Matplotlib, python-docx.
+Python 3.11+, PySide6 (Qt), NumPy, SciPy, pandas, patsy, Matplotlib, python-docx
+(statsmodels only for the tests: the Python script of *Export for R and Python* uses it).
 
 ```bash
 cd desktop
@@ -39,7 +40,7 @@ cleanspex/
   core/bench.py        values on the bench map, robust outlier check
   stats/compare.py     ANOVA/Tukey, Kruskal-Wallis/Mann-Whitney, two-way tests, letters
   stats/daily_tests.py the test on one day and on every day (Holm across days)
-  stats/mixed.py       mixed model over the days (statsmodels MixedLM), LRT of type II
+  stats/mixed.py       mixed model over the days (profiled likelihood, as lme4), LRT of type II
   stats/growth.py      area under the curve, absolute and relative growth rate per plant
   stats/multivariate.py correlation matrix and PCA
   stats/stat_export.py long CSV and example scripts for R and Python

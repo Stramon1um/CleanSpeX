@@ -199,9 +199,11 @@ part is `treatment × genotype × day`.
   differences become ratios.
 
 The model is fitted in the background when the tab is opened (*Fit the mixed model* fits it
-again). It is fitted with statsmodels; on the example data the likelihood-ratio tests, the
-variances and the estimated means agree with lme4 in R. R's lmerTest reports F tests with
-Satterthwaite's degrees of freedom instead: p values can differ slightly.
+again). It is fitted as lme4 does: with one random intercept per plant the likelihood
+depends on the variances only through their ratio, so its maximum is found by a search on that
+single number, with the same result on every computer. On the example data the likelihood-ratio
+tests, the variances and the estimated means agree with lme4 in R. R's lmerTest reports F tests
+with Satterthwaite's degrees of freedom instead: p values can differ slightly.
 
 ### Growth and area under the curve
 

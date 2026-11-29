@@ -15,14 +15,14 @@ genotype the fixed part is ``treatment * genotype * day``.
 - optionally on the natural logarithm, for parameters that are always positive: the
   means are then geometric means and the differences are ratios.
 
-statsmodels MixedLM fits the model; the design is reduced to full rank first, so
-groups missing on some days do not stop the fit.
+The model is fitted as lme4 does (profiled likelihood of the variance ratio, see
+``_Fitter``); the design is reduced to full rank first, so groups missing on some days
+do not stop the fit.
 """
 
 from __future__ import annotations
 
 import itertools
-import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -88,10 +88,34 @@ def _full_rank(x: np.ndarray, tol: float = 1e-9) -> np.ndarray:
     return np.sort(piv[: int(keep.sum())])
 
 
+@dataclass
+class _Fit:
+    """A fitted random-intercept model, on the standardised response."""
+
+    llf: float
+    fe_params: np.ndarray
+    cov: np.ndarray  # covariance of the fixed effects
+    cov_re: float  # variance between plants
+    scale: float  # residual variance
+    resid: np.ndarray  # conditional residuals (plant effect removed)
+    lam: float
+    converged: bool = True
+
+
 class _Fitter:
-    """Fits on the standardised response (mean 0, SD 1): the optimiser is stable whatever
-    the scale of the parameter (PSRI varies by 1e-3, biomass by 1e4). Results are put
-    back on the scale of the data by the caller with ``center`` and ``scale``."""
+    """Random-intercept model fitted as lme4 does, by profiling the likelihood.
+
+    With one random intercept per plant the likelihood depends on the variances only
+    through their ratio lambda = var(plant) / var(residual). For a given lambda the
+    fixed effects are generalised least squares, computed from sums within every plant
+    (the transformation of Fuller and Battese), and the residual variance has a closed
+    form; the maximum over lambda is found by a grid and a bounded one-dimensional
+    search, lambda = 0 included. ML for the likelihood-ratio tests, REML for estimates.
+    Deterministic: the same result on every computer, whatever its linear algebra.
+
+    The response is standardised (mean 0, SD 1); the caller puts the results back on
+    the scale of the data with ``center`` and ``scale``.
+    """
 
     def __init__(self, data: pd.DataFrame):
         self.data = data
@@ -100,25 +124,74 @@ class _Fitter:
         sd = float(y.std(ddof=1)) if len(y) > 1 else 1.0
         self.scale = sd if np.isfinite(sd) and sd > 0 else 1.0
         self.y = (y - self.center) / self.scale
+        codes, _uniques = pd.factorize(data["unit"].to_numpy(), sort=False)
+        self.g = codes
+        self.n_i = np.bincount(codes).astype(float)
+        self.sum_y = np.bincount(codes, weights=self.y, minlength=len(self.n_i))
+        self.yy = float(self.y @ self.y)
         self.cache: dict[tuple[frozenset, bool], tuple] = {}
-        self.messages: dict[tuple[frozenset, bool], list[str]] = {}
+
+    def _profile(self, lam: float, xtx, sx, xty, n: int, p: int, reml: bool):
+        c = lam / (1.0 + lam * self.n_i)
+        a = xtx - (sx.T * c) @ sx
+        b = xty - sx.T @ (c * self.sum_y)
+        yy = self.yy - float(np.sum(c * self.sum_y ** 2))
+        chol = linalg.cho_factor(a, lower=True, check_finite=False)
+        beta = linalg.cho_solve(chol, b, check_finite=False)
+        rss = max(yy - float(b @ beta), 1e-300)
+        logdet_v = float(np.sum(np.log1p(lam * self.n_i)))
+        if reml:
+            s2 = rss / (n - p)
+            logdet_x = 2.0 * float(np.sum(np.log(np.abs(np.diag(chol[0])))))
+            llf = -0.5 * ((n - p) * np.log(2 * np.pi * s2) + logdet_v + logdet_x + (n - p))
+        else:
+            s2 = rss / n
+            llf = -0.5 * (n * np.log(2 * np.pi * s2) + logdet_v + n)
+        return llf, beta, s2, chol
+
+    def _solve(self, x: np.ndarray, reml: bool) -> _Fit:
+        from scipy.optimize import minimize_scalar
+
+        n, p = x.shape
+        if n - p <= 0:
+            raise ValueError(_("more fixed effects than observations"))
+        sx = np.zeros((len(self.n_i), p))
+        np.add.at(sx, self.g, x)
+        xtx, xty = x.T @ x, x.T @ self.y
+
+        def nll(log_lam: float) -> float:
+            try:
+                return -self._profile(10.0 ** log_lam, xtx, sx, xty, n, p, reml)[0]
+            except (np.linalg.LinAlgError, ValueError):
+                return np.inf
+
+        grid = np.arange(-6.0, 6.0001, 0.25)
+        values = np.array([nll(v) for v in grid])
+        k = int(np.argmin(values))
+        lo, hi = grid[max(k - 1, 0)], grid[min(k + 1, len(grid) - 1)]
+        best = minimize_scalar(nll, bounds=(lo, hi), method="bounded", options={"xatol": 1e-9})
+        candidates = [(float(best.fun), 10.0 ** float(best.x)), (float(values[k]), 10.0 ** grid[k])]
+        try:  # the boundary: no variance between plants
+            candidates.append((-self._profile(0.0, xtx, sx, xty, n, p, reml)[0], 0.0))
+        except (np.linalg.LinAlgError, ValueError):
+            pass
+        _f, lam = min(candidates, key=lambda c: c[0])
+        llf, beta, s2, chol = self._profile(lam, xtx, sx, xty, n, p, reml)
+        cov = s2 * linalg.cho_solve(chol, np.eye(p), check_finite=False)
+        raw = self.y - x @ beta
+        mean_raw = np.bincount(self.g, weights=raw, minlength=len(self.n_i)) / self.n_i
+        shrink = lam * self.n_i / (1.0 + lam * self.n_i)
+        resid = raw - (shrink * mean_raw)[self.g]
+        return _Fit(float(llf), beta, cov, float(lam * s2), float(s2), resid, float(lam))
 
     def fit(self, terms: list[frozenset], reml: bool):
-        from statsmodels.regression.mixed_linear_model import MixedLM
-
         key = (frozenset(terms), reml)
         if key in self.cache:
             return self.cache[key]
         design = dmatrix(_formula(terms), self.data, return_type="matrix")
         x = np.asarray(design)
         keep = _full_rank(x)
-        xr = x[:, keep]
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            model = MixedLM(self.y, xr, groups=self.data["unit"].to_numpy())
-            res = model.fit(reml=reml, method=["lbfgs", "bfgs", "cg"])
-        self.messages[key] = list(dict.fromkeys(str(w.message) for w in caught))
-        out = (res, design, keep, int(len(keep)))
+        out = (self._solve(x[:, keep], reml), design, keep, int(len(keep)))
         self.cache[key] = out
         return out
 
@@ -212,17 +285,16 @@ def fit_mixed(daily: pd.DataFrame, param: str, selected, order: list[str] | None
     # back to the scale of the data: y = center + scale * y_standardised
     c0, sc = fitter.center, fitter.scale
     res.loglik = float(ml_full.llf) - len(data) * np.log(sc)
-    k_fe = len(keep)
     beta = np.asarray(full.fe_params, float)
-    cov = np.asarray(full.cov_params())[:k_fe, :k_fe]
+    cov = np.asarray(full.cov)
     columns = [design_m.design_info.column_names[i] for i in keep]
     fixed = pd.Series(sc * beta, index=columns)
     if "Intercept" in fixed.index:
         fixed["Intercept"] += c0
     res.fixed = fixed
-    res.plant_var = float(np.asarray(full.cov_re).ravel()[0]) * sc ** 2 if np.size(full.cov_re) else np.nan
+    res.plant_var = float(full.cov_re) * sc ** 2
     res.resid_var = float(full.scale) * sc ** 2
-    res.converged = bool(getattr(full, "converged", True)) and bool(getattr(ml_full, "converged", True))
+    res.converged = bool(full.converged and ml_full.converged)
     resid = np.asarray(full.resid, float) * sc
     if 3 <= len(resid) <= 5000 and np.ptp(resid) > 0:
         res.shapiro_p = float(stats.shapiro(resid).pvalue)
@@ -274,25 +346,10 @@ def fit_mixed(daily: pd.DataFrame, param: str, selected, order: list[str] | None
             sig = {(a, b): pa < alpha for (a, b, *_r), pa in zip(items, adj) if np.isfinite(pa)}
             res.letters[pd.Timestamp(dt)] = compact_letters(by_mean, sig)
     res.pairwise = pd.DataFrame(prow)
-    # warnings of the reduced models used by the tests do not concern the results
-    full_key = frozenset(all_terms)
-    _explain_warnings(res, fitter.messages.get((full_key, True), [])
-                      + fitter.messages.get((full_key, False), []))
-    return res
-
-
-def _explain_warnings(res: MixedResult, messages: list[str]) -> None:
-    text = " ".join(messages).lower()
     if np.isfinite(res.plant_var) and res.plant_var < 1e-4 * max(res.resid_var, 1e-300):
         res.notes.append(_("The variance between plants is estimated at (almost) zero: the plants "
                            "differ no more than the days of the same plant."))
-    # messages of the optimiser along the way (a singular covariance tried during the
-    # search, overflows in slogdet) say nothing about the final estimates
-    if "hessian matrix at the estimated parameter values is not positive definite" in text:
-        res.notes.append(_("The fit is unstable (Hessian not positive definite): look at the "
-                           "results with care, or analyse fewer days."))
-    if not res.converged:
-        res.notes.append(_("The optimisation did not fully converge."))
+    return res
 
 
 def terms_table(results: list[MixedResult]) -> pd.DataFrame:

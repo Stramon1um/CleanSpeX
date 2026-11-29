@@ -1,13 +1,12 @@
 # PyInstaller recipe. macOS: dist/CleanSpeX.app; Windows and Linux: dist/CleanSpeX/ (one folder).
 import sys
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files
 
 from cleanspex import __version__
 
 hidden = ["matplotlib.backends.backend_qtagg", "matplotlib.backends.backend_agg",
           "matplotlib.backends.backend_pdf", "matplotlib.backends.backend_svg", "docx", "patsy"]
-hidden += collect_submodules("statsmodels.regression") + collect_submodules("statsmodels.stats")
 datas = collect_data_files("docx")  # the empty document python-docx starts from
 datas += [("../cleanspex/resources", "cleanspex/resources"),
           ("../cleanspex/locale", "cleanspex/locale"),
@@ -18,7 +17,7 @@ a = Analysis(
     pathex=[".."],
     hiddenimports=hidden,
     datas=datas,
-    excludes=["tkinter", "PyQt5", "PyQt6", "IPython", "pytest", "PySide6.QtWebEngineCore",
+    excludes=["tkinter", "PyQt5", "PyQt6", "IPython", "pytest", "statsmodels", "PySide6.QtWebEngineCore",
               "PySide6.QtQml", "PySide6.QtQuick", "PySide6.Qt3DCore", "PySide6.QtMultimedia",
               "PySide6.QtPdf", "PySide6.QtCharts", "PySide6.QtDataVisualization"],
     noarchive=False,

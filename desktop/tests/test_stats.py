@@ -185,11 +185,13 @@ def test_mixed_matches_lme4(daily, name):
     ref_names = [" × ".join(names[f] for f in t.split(":")) for t in terms["term"]]
     assert res.terms["term"].tolist() == ref_names
     assert res.terms["df"].tolist() == terms["df"].tolist()
-    np.testing.assert_allclose(res.terms["chi2"], terms["chi2"], rtol=1e-4, atol=1e-6)
+    # the same profiled likelihood as lme4: equal up to rounding (variances up to the
+    # tolerance of lme4's own optimiser)
+    np.testing.assert_allclose(res.terms["chi2"], terms["chi2"], rtol=1e-8, atol=1e-8)
     info = r_reference(f"mixed_{name}_info.csv").iloc[0]
-    assert res.loglik == pytest.approx(info["loglik_ml"], rel=1e-7)
-    assert res.plant_var == pytest.approx(info["plant_var"], rel=1e-3)
-    assert res.resid_var == pytest.approx(info["resid_var"], rel=1e-3)
+    assert res.loglik == pytest.approx(info["loglik_ml"], rel=1e-10)
+    assert res.plant_var == pytest.approx(info["plant_var"], rel=1e-5)
+    assert res.resid_var == pytest.approx(info["resid_var"], rel=1e-5)
     assert res.notes == [] and res.converged
 
 
@@ -199,8 +201,8 @@ def test_mixed_means_match_lme4(daily):
     ref["date"] = pd.to_datetime(ref["day"])
     m = res.means.merge(ref.rename(columns={"g": "group"}), on=["date", "group"], suffixes=("", "_r"))
     assert len(m) == 18
-    np.testing.assert_allclose(m["mean"], m["mean_r"], rtol=1e-6)
-    np.testing.assert_allclose(m["se"], m["se_r"], rtol=1e-3)
+    np.testing.assert_allclose(m["mean"], m["mean_r"], rtol=1e-9)
+    np.testing.assert_allclose(m["se"], m["se_r"], rtol=1e-5)
 
 
 def test_mixed_letters_and_log(daily):
@@ -294,3 +296,15 @@ def test_export_python_script_runs(daily, tmp_path):
     out = subprocess.run([sys.executable, str(files[2])], capture_output=True, text=True, timeout=300)
     assert out.returncode == 0, out.stderr
     assert "treatment:genotype:day_f" in out.stdout and "not analysed" not in out.stdout
+
+
+def test_app_runs_without_statsmodels():
+    """The app does not need statsmodels (left out of the built app): the whole self-test
+    runs with it blocked."""
+    code = ("import sys; sys.modules['statsmodels'] = None\n"
+            "from cleanspex.app import self_test\n"
+            "sys.exit(self_test())")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=300,
+                         env={**__import__("os").environ, "QT_QPA_PLATFORM": "offscreen"})
+    assert out.returncode == 0, out.stderr[-2000:]
+    assert out.stdout.startswith("OK")

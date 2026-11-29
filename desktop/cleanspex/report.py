@@ -427,7 +427,7 @@ def build_tables(spec: ReportSpec) -> list[tuple[str, str, pd.DataFrame]]:
                           "the groups and the day (as a factor) as fixed effects with their "
                           "interaction, the plant as random effect (it is measured every day). Each "
                           "term is tested with a likelihood-ratio test of type II on models fitted by "
-                          "maximum likelihood (statsmodels MixedLM).").format(
+                          "maximum likelihood (profiled likelihood, as lme4).").format(
                             start=format_date(a.s.start), end=format_date(a.s.end, "long")),
                         pd.DataFrame(rows)))
             out.append((_("Mixed model: variances and fit"),

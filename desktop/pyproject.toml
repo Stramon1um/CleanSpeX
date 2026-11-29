@@ -11,12 +11,13 @@ dependencies = [
     "scipy",
     "pandas",
     "matplotlib",
-    "statsmodels",
+    "patsy",
     "python-docx",
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "pytest-qt", "pyinstaller", "babel"]
+# statsmodels: the tests run the Python script written by "Export for R and Python"
+dev = ["pytest", "pytest-qt", "pyinstaller", "babel", "statsmodels"]
 
 [project.gui-scripts]
 cleanspex = "cleanspex.app:main"
