@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QColor, QCursor
 from PySide6.QtWidgets import (QAbstractItemView, QColorDialog, QComboBox, QDialog,
                                QDialogButtonBox, QFormLayout, QGroupBox, QHeaderView, QLabel,
@@ -85,6 +85,7 @@ class BenchPage(QWidget):
         self._outliers = bench.no_outliers()
         self._highlight = ""
         self._hover = ""
+        self._stale = False  # the map changed while the page was hidden
         lay = common.page_layout(self, _("Bench map"), _(
             "Every pot at its place on the bench. Click a pot to exclude it from charts, statistics "
             "and export (a dead plant, a border effect); click again to include it."))
@@ -199,6 +200,11 @@ class BenchPage(QWidget):
         split.addWidget(right)
         split.setSizes([360, 800])
         common.guard_wheel(panel)
+        # the map is drawn once the events waiting are handled: several clicks, one drawing
+        self._redraw_timer = QTimer(self)
+        self._redraw_timer.setSingleShot(True)
+        self._redraw_timer.setInterval(0)
+        self._redraw_timer.timeout.connect(self._redraw_now)
 
         session.dataChanged.connect(self.refresh)
         session.dailyChanged.connect(self.refresh)
@@ -280,7 +286,23 @@ class BenchPage(QWidget):
             "removes the effect of the group and leaves that of the position on the bench.")
             if self.mode.currentData() == "resid" else "")
         self.saver.setEnabled(s.has_data())
+        self._redraw()
+
+    def _redraw(self) -> None:
+        """Draw the map soon; a hidden page draws it when it is shown."""
+        if self.isVisible():
+            self._redraw_timer.start()
+        else:
+            self._stale = True
+
+    def _redraw_now(self) -> None:
+        self._redraw_timer.stop()
+        self._stale = False
         self.canvas.redraw()
+
+    def shown(self) -> None:
+        if self._stale:
+            self._redraw_now()
 
     # ------------------------------------------------------------------ controls
     def _group_by_changed(self) -> None:
@@ -311,6 +333,16 @@ class BenchPage(QWidget):
 
     # ------------------------------------------------------------------ outliers
     def _update_outliers(self) -> None:
+        # emptying the table drops its selection: no signal, or the map would be drawn twice
+        self.out_table.blockSignals(True)
+        try:
+            self._fill_outliers()
+        finally:
+            self.out_table.blockSignals(False)
+        self._highlight = ""
+        self.exclude_flag.setEnabled(False)
+
+    def _fill_outliers(self) -> None:
         s = self.s
         param = self.param.currentText()
         self.out_table.setRowCount(0)
@@ -335,7 +367,6 @@ class BenchPage(QWidget):
                 it.setData(Qt.ItemDataRole.UserRole, r.unit)
                 it.setToolTip(tip)
                 self.out_table.setItem(i, j, it)
-        self.exclude_flag.setEnabled(False)
 
     def _outlier_selected(self) -> None:
         rows = self.out_table.selectionModel().selectedRows()
@@ -350,7 +381,7 @@ class BenchPage(QWidget):
                 self.day.setCurrentIndex(i)
                 self._loading = False
                 self._store()
-        self.canvas.redraw()
+        self._redraw()
 
     def _exclude_selected_outlier(self) -> None:
         if not self._highlight:
@@ -432,6 +463,7 @@ class BenchPage(QWidget):
         if unit:
             self._highlight = ""
             self.s.toggle_pot(unit)
+            self._hover = ""  # the next move shows the tooltip again, with the new state
 
     def _moved(self, event) -> None:
         if self._layout.ax is None or event.inaxes is not self._layout.ax:

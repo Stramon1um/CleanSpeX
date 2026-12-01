@@ -41,6 +41,7 @@ class ChartsPage(QWidget):
         self.prefs = session.prefs
         self._loading = False
         self.cache: dict = {}
+        self._cache_version = -1
         self._worker = None
         self._pending_fit: list = []
         lay = common.page_layout(self, _("Charts & statistics"), _(
@@ -222,9 +223,10 @@ class ChartsPage(QWidget):
         self._timer.setSingleShot(True)
         self._timer.setInterval(150)
         self._timer.timeout.connect(self.update_all)
-        for sig in (session.dataChanged, session.dailyChanged, session.selectionChanged,
-                    session.groupingChanged):
+        for sig in (session.dataChanged, session.dailyChanged, session.groupingChanged):
             sig.connect(self.refresh)
+        # pots excluded or included: the lists of parameters and days stay as they are
+        session.selectionChanged.connect(self.update_all)
         session.stateLoaded.connect(self.restore)
         self._defaults()
         self.refresh()
@@ -400,6 +402,12 @@ class ChartsPage(QWidget):
             log_scale=self.log_scale.isChecked(),
             metrics=tuple(m for m, b in self.metric_boxes.items() if b.isChecked()) or ("auc",),
             corr_source=self.source.currentData() or "day", opts=self.options())
+        if self._cache_version != s.version:
+            # results of older data, pots or grouping are never asked for again; the dict is
+            # emptied in place, as a fit running in the background writes into it
+            for key in [k for k in list(self.cache) if k[0] != s.version]:
+                self.cache.pop(key, None)
+            self._cache_version = s.version
         if len(self.cache) > 4000:
             self.cache.clear()
         return Analysis(inputs, settings, self.cache)
@@ -423,6 +431,10 @@ class ChartsPage(QWidget):
         if not self._loading and self.s.has_data():
             self.s.set_page_state("charts", self.state())
         self.saver.setEnabled(self.s.has_daily())
+        if not self.isVisible():
+            # the chart and the tests of a hidden page wait until it is shown (``shown``): a
+            # pot clicked on the bench map must not recompute the tests of every day
+            return
         self.canvas.redraw()
         self.refresh_tables()
 
@@ -636,12 +648,17 @@ class ChartsPage(QWidget):
         self.window().statusBar().clearMessage()
         callbacks, self._pending_fit = self._pending_fit, []
         a = self.analysis()
-        if a is not None and any(not a.mixed_ready(p) for p in a.s.params):
+        # pots clicked during the fit changed the data: fit again only for someone waiting
+        # (the report) or for the table on screen; a fit nobody looks at would only slow
+        # down the window (the tab fits it again when it is shown)
+        wanted = bool(callbacks) or (self.isVisible() and self.tabs.currentIndex() == 2)
+        if a is not None and wanted and any(not a.mixed_ready(p) for p in a.s.params):
             self._pending_fit = callbacks
             self.fit_mixed()
             return
-        self.refresh_tables()
-        self.canvas.redraw()
+        if self.isVisible():  # otherwise ``shown`` draws them
+            self.refresh_tables()
+            self.canvas.redraw()
         for cb in callbacks:
             cb()
 

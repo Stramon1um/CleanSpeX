@@ -230,3 +230,23 @@ def test_looking_is_not_changing(window):
     first = lw.item(0).text()
     lw.model().moveRow(lw.model().index(0, 0).parent(), 0, lw.model().index(0, 0).parent(), 3)
     assert w.session.order()[0] != first and w.session.modified
+
+
+def test_clicking_pots_leaves_hidden_pages_alone(window, monkeypatch):
+    """A pot clicked on the bench map does not redraw the charts and tests of the hidden
+    Charts page (on a large trial, seconds per click); the page draws them when shown."""
+    w = window
+    w.open_example()
+    w.show_page(2)
+    cp = w.charts_page
+    drawn = []
+    monkeypatch.setattr(cp.canvas, "redraw", lambda: drawn.append(1))
+    for unit in (SICK, "1:1:1", SICK):
+        _click_pot(w, unit)
+    assert w.session.excluded == {"1:1:1": ""} and not drawn
+    w.show_page(3)
+    assert drawn
+    a = cp.analysis()
+    assert "1:1:1" not in a.i.selected and SICK in a.i.selected
+    assert all(k[0] == w.session.version for k in cp.cache)  # results of older pots dropped
+    w.session.set_modified(False)

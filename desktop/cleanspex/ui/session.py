@@ -53,6 +53,7 @@ class Session(QObject):
         self._redo: list[dict] = []
         self._grouped: pd.DataFrame | None = None
         self._pots: pd.DataFrame | None = None
+        self._units: frozenset[str] = frozenset()  # every pot of the file (asked at every click)
         # changes whenever the data, the pots or the grouping change (keys of cached results);
         # connected first, so it is up to date when the pages hear the same signals
         self.version = 0
@@ -81,6 +82,7 @@ class Session(QObject):
     def _load(self, raw: bytes, name: str, is_example: bool, state: dict | None = None) -> None:
         data = read_planteye(raw, name)  # raises before anything changes
         self.data = data
+        self._units = frozenset(data.units)
         self.csv_bytes = raw
         self.is_example = is_example
         self.excluded = {}
@@ -130,6 +132,7 @@ class Session(QObject):
         self.page_states = {}
         self.project_path = ""
         self._grouped = self._pots = None
+        self._units = frozenset()
         self._undo.clear()
         self._redo.clear()
         self.set_modified(False)
@@ -146,7 +149,7 @@ class Session(QObject):
         known = set(self.data.parameters)
         params = [p for p in state.get("parameters", []) if p in known]
         self.params = params if params or "parameters" in state else list(self.data.main)
-        units = set(self.data.units)
+        units = self._units
         self.excluded = {str(u): str(r or "") for u, r in dict(state.get("excluded", {})).items()
                          if str(u) in units}
         by = state.get("group_by", "treatment")
@@ -277,7 +280,7 @@ class Session(QObject):
     def selected(self) -> set[str]:
         if self.data is None:
             return set()
-        return set(self.data.units) - set(self.excluded)
+        return set(self._units.difference(self.excluded))
 
     def _push_undo(self) -> None:
         self._undo.append(dict(self.excluded))
@@ -285,7 +288,7 @@ class Session(QObject):
         self._redo.clear()
 
     def set_excluded(self, unit: str, excluded: bool, reason: str = "") -> None:
-        if self.data is None or unit not in set(self.data.units):
+        if self.data is None or unit not in self._units:
             return
         if excluded == (unit in self.excluded):
             return

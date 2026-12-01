@@ -291,6 +291,8 @@ class Worker(QRunnable):
             self.finished = True
 
     def _run(self):
+        # ``finished`` is set before the signals: the slot runs in the GUI thread, maybe
+        # before this thread goes on, and must not find the worker still running
         try:
             if self.with_progress:
                 result = self.fn(*self.args, progress=self._progress, cancelled=lambda: self.cancelled)
@@ -298,11 +300,13 @@ class Worker(QRunnable):
                 result = self.fn(*self.args)
         except Exception as e:  # reported to the user by the page
             traceback.print_exc()
+            self.finished = True
             try:
                 self.signals.failed.emit(self.tag, f"{type(e).__name__}: {e}")
             except RuntimeError:
                 pass
             return
+        self.finished = True
         try:
             self.signals.done.emit(self.tag, result)
         except RuntimeError:  # the window was closed meanwhile

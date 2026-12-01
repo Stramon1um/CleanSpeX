@@ -72,22 +72,29 @@ def per_plant_growth(daily: pd.DataFrame, param: str, start, end, selected) -> G
                                                                "agr", "rgr"]), notes)
     first, last = days[0], days[-1]
     incomplete = 0
-    positive = param in sub.columns and bool((pd.to_numeric(sub[param], errors="coerce").dropna() > 0).all())
-    for unit, g in sub.groupby("unit", sort=False):
-        g = g.sort_values("date")
-        v = pd.to_numeric(g[param], errors="coerce") if param in g.columns else pd.Series(dtype=float)
-        ok = v.notna().to_numpy()
-        dates = g["date"].to_numpy()[ok]
-        y = v.to_numpy(float)[ok]
-        t = (pd.to_datetime(dates) - first).total_seconds().to_numpy() / 86400.0 if len(dates) else np.array([])
+    values = (pd.to_numeric(sub[param], errors="coerce").to_numpy(float) if param in sub.columns
+              else np.full(len(sub), np.nan))
+    positive = param in sub.columns and bool((values[~np.isnan(values)] > 0).all())
+    # every plant's rows in date order, plants in their order in the data: the columns are
+    # turned into arrays once (pandas on every plant took seconds on large trials)
+    t_all = (sub["date"] - first).dt.total_seconds().to_numpy(float) / 86400.0
+    codes, _uniques = pd.factorize(sub["unit"], sort=False)
+    order = np.lexsort((t_all, codes))
+    units, groups = sub["unit"].to_numpy(), sub["group"].astype(str).to_numpy()
+    t_last = (pd.Timestamp(last) - first).total_seconds() / 86400.0
+    for idx in np.split(order, np.flatnonzero(np.diff(codes[order])) + 1):
+        if not len(idx):
+            continue
+        ok = ~np.isnan(values[idx])
+        y, t = values[idx][ok], t_all[idx][ok]
         auc = np.nan
-        if len(dates) and dates[0] == first and dates[-1] == last and len(y) >= 2:
+        if len(t) and t[0] == 0.0 and t[-1] == t_last and len(y) >= 2:
             auc = float(np.trapezoid(y, t))
-        elif len(dates):
+        elif len(t):
             incomplete += 1
         agr = _slope(t, y)
         rgr = _slope(t, np.log(y)) if positive and len(y) >= 2 and (y > 0).all() else np.nan
-        rows.append({"unit": unit, "group": str(g["group"].iloc[0]), "n_days": int(len(y)),
+        rows.append({"unit": units[idx[0]], "group": groups[idx[0]], "n_days": int(len(y)),
                      "auc": auc, "agr": agr, "rgr": rgr})
     if incomplete:
         notes.append(_("{n} plant(s) without a value on the first or the last day of the range "

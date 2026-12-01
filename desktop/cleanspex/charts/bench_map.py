@@ -140,15 +140,17 @@ def draw_bench_map(fig: Figure, spec: MapSpec, rect: tuple | None = None) -> Ben
             face = col if sel else to_rgba(EXCLUDED_FILL)
             edge = gcol if sel else to_rgba(EXCLUDED_EDGE)
             lw = (2.6 if by_value else 1.6) if sel else 1.2
+            # add_artist, not add_patch: the limits of the axes are set below, and the data
+            # limits of hundreds of rounded patches would cost a third of the drawing
             pot = FancyBboxPatch((x0, y0), w, w, boxstyle="round,pad=0,rounding_size=0.16",
                                  facecolor=face, edgecolor=edge, linewidth=lw,
                                  linestyle="-" if sel else (0, (3, 2)), zorder=2)
-            ax.add_patch(pot)
+            ax.add_artist(pot)
             if unit == spec.highlight:
-                ax.add_patch(FancyBboxPatch((x0 - 0.05, y0 - 0.05), w + 0.1, w + 0.1,
-                                            boxstyle="round,pad=0,rounding_size=0.2",
-                                            facecolor="none", edgecolor=theme["fg"],
-                                            linewidth=2.2, zorder=4))
+                ax.add_artist(FancyBboxPatch((x0 - 0.05, y0 - 0.05), w + 0.1, w + 0.1,
+                                             boxstyle="round,pad=0,rounding_size=0.2",
+                                             facecolor="none", edgecolor=theme["fg"],
+                                             linewidth=2.2, zorder=4))
             layout.cells[unit] = (x0, y0, x0 + w, y0 + w)
             if spec.labels != "none":
                 if spec.labels == "value" and by_value:
@@ -162,8 +164,8 @@ def draw_bench_map(fig: Figure, spec: MapSpec, rect: tuple | None = None) -> Ben
                                              fontweight="bold", zorder=3)))
             if sel and unit in spec.flagged:
                 cx, cy = x0 + w - 0.17, y0 + 0.17
-                ax.add_patch(Circle((cx, cy), 0.14, facecolor=FLAG, edgecolor=theme["bg"],
-                                    linewidth=1.2, zorder=5))
+                ax.add_artist(Circle((cx, cy), 0.14, facecolor=FLAG, edgecolor=theme["bg"],
+                                     linewidth=1.2, zorder=5))
                 texts.append(("flag", ax.text(cx, cy, "!", ha="center", va="center",
                                               color="white", fontsize=8, fontweight="bold",
                                               zorder=6)))

@@ -63,9 +63,14 @@ class ExportPage(QWidget):
     def frame(self):
         return dl.final_dataset(self.s.daily, self.s.selected, long=self.long.isChecked())
 
+    def shown(self) -> None:
+        self.refresh()
+
     def refresh(self) -> None:
-        ok = self.s.has_daily() and bool(self.s.selected) and bool(dl.daily_parameters(self.s.daily))
         self.setEnabled(self.s.has_data())
+        if not self.isVisible():  # the preview of a hidden page is made when it is shown
+            return
+        ok = self.s.has_daily() and bool(self.s.selected) and bool(dl.daily_parameters(self.s.daily))
         self.save_btn.setEnabled(ok)
         self.stat_btn.setEnabled(ok)
         if not ok:

@@ -30,6 +30,37 @@ def test_letters_and_tukey():
     assert len(r.posthoc) == 3
 
 
+# ptukey(q, k, df, lower.tail = FALSE) in R 4
+R_PTUKEY = [(3.5, 3, 20, 0.0558918490820594), (2, 2, 9, 0.190947117169764),
+            (4.5, 4, 45, 0.0136253205671442), (0.8, 6, 370, 0.993143035186012),
+            (6, 3, 801, 7.31616868031582e-05), (3.3, 5, 5000, 0.134497684341931),
+            (10, 12, 100, 1.40022800021455e-08)]
+
+
+def test_studentized_range_as_r():
+    from cleanspex.stats.ptukey import studentized_range_sf
+
+    for q, k, df, p in R_PTUKEY:
+        assert studentized_range_sf(q, k, df) == pytest.approx(p, rel=1e-6, abs=1e-11)
+    # all the values at once, and against scipy (which integrates adaptively)
+    q = np.array([[0.5, 2.0, 3.6], [4.2, 7.0, 0.0]])
+    got = studentized_range_sf(q, 4, 30)
+    assert got.shape == q.shape and got[1, 2] == 1.0
+    assert got == pytest.approx(stats.studentized_range.sf(q, 4, 30), abs=1e-7)
+    out = studentized_range_sf(np.array([np.inf, np.nan]), 3, 12)
+    assert out[0] == 0.0 and np.isnan(out[1])
+
+
+def test_tukey_as_scipy():
+    from cleanspex.stats.ptukey import tukey_hsd
+
+    rng = np.random.default_rng(4)
+    data = [rng.normal(m, 1.0, n) for m, n in ((10, 5), (11, 8), (10.4, 6), (13, 9))]
+    diff, p = tukey_hsd(data)
+    ref = stats.tukey_hsd(*data)
+    assert diff == pytest.approx(ref.statistic) and p == pytest.approx(ref.pvalue, abs=1e-7)
+
+
 def test_kruskal_holm():
     groups = {"A": np.arange(8.0), "B": np.arange(8.0) + 20, "C": np.arange(8.0) + 40}
     r = compare.compare_groups(groups, "x", method="dunn")

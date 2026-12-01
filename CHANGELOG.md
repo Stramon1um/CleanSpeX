@@ -1,5 +1,15 @@
 # Changelog
 
+## Desktop app, not released yet
+
+### Fixed
+- **Slow bench map**: every pot clicked recomputed, on the hidden Charts page, the chart and the tests of every day (one Tukey test per day and parameter), and refilled the hidden Export preview. On a trial of 384 pots and 25 days a click took 3.6 s; now 0.3 s (0.06 s on the example data). Hidden pages are updated when they are shown; several quick clicks draw the map once; the map itself is drawn a third faster.
+- **Slow Charts page**: the p-values of Tukey's HSD are computed with the algorithm of R's `ptukey`, about 40 times faster than with scipy, and the area under the curve and growth rates per plant ten times faster. On the same trial the time course with the stars over the days opens in 0.5 s instead of 2.7 s, growth and AUC in 0.6 s instead of 1.1 s. The p-values are now those of R's `TukeyHSD` (they differ from scipy's by less than 1e-7 between 10 and 25 000 residual degrees of freedom, by up to 2e-4 with 2 or 3).
+- Selecting or excluding a possible outlier no longer draws the map twice.
+- The tooltip of a pot shows its new state (excluded or included) as soon as the mouse moves after the click.
+- The mixed model is no longer fitted again in the background after every click when nobody looks at it; a rare race at the end of a fit could leave the report waiting for it.
+- Results of earlier selections of pots are dropped instead of piling up in memory.
+
 ## Desktop app 0.1.0 (2026-11-29)
 
 First version of the desktop application (`desktop/`, Python and Qt), tested on macOS.

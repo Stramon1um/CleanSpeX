@@ -21,6 +21,7 @@ import pandas as pd
 from scipy import stats
 
 from cleanspex.i18n import _
+from cleanspex.stats.ptukey import tukey_hsd
 
 METHODS = ("tukey", "dunn")
 CONTROL_RE = re.compile(r"^(ctrl|ctr|control|controllo|contr|testimone|check|ck|blank|untreated|"
@@ -274,11 +275,11 @@ def _run_tests(res: ComparisonResult, groups: dict, usable: list[str], data: lis
     else:
         res.posthoc_method = _("Tukey HSD")
         try:
-            tk = stats.tukey_hsd(*data)
+            diff, pvalue = tukey_hsd(data)  # the p-values of R's TukeyHSD
             for i, a in enumerate(usable):
                 for j in range(i + 1, len(usable)):
-                    p = float(tk.pvalue[i, j])
-                    rows.append({"group1": a, "group2": usable[j], "diff": float(tk.statistic[i, j]),
+                    p = float(pvalue[i, j])
+                    rows.append({"group1": a, "group2": usable[j], "diff": float(diff[i, j]),
                                  "p_adj": 1.0 if np.isnan(p) else p})
         except Exception as e:  # e.g. zero variance everywhere
             _add_note(res, _("Post hoc test not available ({error}).").format(error=e))

@@ -39,6 +39,7 @@ cleanspex/
   core/daily.py        daily mean per plant, grouping, means per group and day, CSV files
   core/bench.py        values on the bench map, robust outlier check
   stats/compare.py     ANOVA/Tukey, Kruskal-Wallis/Mann-Whitney, two-way tests, letters
+  stats/ptukey.py      p-values of Tukey's HSD (the algorithm of R's ptukey, vectorised)
   stats/daily_tests.py the test on one day and on every day (Holm across days)
   stats/mixed.py       mixed model over the days (profiled likelihood, as lme4), LRT of type II
   stats/growth.py      area under the curve, absolute and relative growth rate per plant
