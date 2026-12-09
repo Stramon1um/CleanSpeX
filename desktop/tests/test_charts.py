@@ -153,3 +153,60 @@ def test_bench_map_several_benches():
     assert titles == ["Bench 1", "Bench 2", "Bench 10"]
     assert bench_map.bench_order(["10", "2", "b", "1"]) == ["1", "2", "10", "b"]
     assert np.isfinite(bench_map.map_aspect(pots))
+
+
+# --------------------------------------------------------------------------- report
+
+
+def _report_without_charts(example, daily, notes: str):
+    from cleanspex import report
+
+    spec = report.example_spec(example, daily)
+    spec.include = {k: False for k in report.FIGURE_KINDS}
+    spec.notes = notes
+    spec._figures = spec._tables = None
+    return spec
+
+
+def test_report_tables_stay_on_the_page(example, daily):
+    """Without charts the tables start under the title and the notes of the first page:
+    on every page every line stays above the bottom margin."""
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    from cleanspex import report
+
+    spec = _report_without_charts(example, daily, "Aim of the trial and growth conditions. " * 80)
+    pages = report.pages(spec)
+    assert pages[0][0] == "tables" and len(pages) >= 2
+    margin = report.MARGIN_CM / report.PAGE_CM[1]
+    for i in range(len(pages)):
+        fig = report.new_page_figure()
+        report.draw_page(fig, spec, i, pages)
+        renderer = FigureCanvasAgg(fig).get_renderer()
+        lowest = min(t.get_window_extent(renderer).y0 for t in fig.texts[:-1])  # not the footer
+        assert lowest / fig.bbox.height >= margin - 1e-3, f"page {i + 1} runs over the margin"
+
+
+def test_report_notes_that_fill_the_first_page(example, daily):
+    """Notes that leave no room for a table: the tables start on the second page."""
+    from cleanspex import report
+
+    spec = _report_without_charts(example, daily, "A long remark on the trial. " * 150)
+    pages = report.pages(spec)
+    assert pages[0] == ("tables", []) and pages[1][1]
+    report.draw_page(report.new_page_figure(), spec, 0, pages)
+
+
+def test_cache_dropped_while_a_fit_runs(example, daily):
+    """The Charts page may empty the shared cache while a fit in the background stores its
+    result: the result is still returned."""
+    from cleanspex import report
+    from cleanspex.analysis import Analysis
+
+    class Forgetful(dict):
+        def __setitem__(self, key, value):  # emptied as soon as it is written
+            pass
+
+    a = report.example_spec(example, daily).analysis
+    b = Analysis(a.i, a.s, Forgetful())
+    assert b.day_result(a.s.params[0]).tested()

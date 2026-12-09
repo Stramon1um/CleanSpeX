@@ -11,7 +11,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-import numpy as np
 import pandas as pd
 
 from cleanspex.charts.style import ChartOptions
@@ -20,7 +19,7 @@ from cleanspex.i18n import _, format_date
 from cleanspex.stats import compare, daily_tests, growth, mixed, multivariate as mv
 
 METRICS = ("auc", "agr", "rgr")
-CORR_SOURCES = ("day", "auc", "agr", "rgr")
+_MISSING = object()
 
 
 @dataclass
@@ -81,9 +80,13 @@ class Analysis:
 
     def _cached(self, key: tuple, fn):
         key = (self.i.version,) + key
-        if key not in self.cache:
-            self.cache[key] = fn()
-        return self.cache[key]
+        value = self.cache.get(key, _MISSING)
+        if value is _MISSING:
+            # kept here, not read back: the Charts page may drop the keys of older pots from
+            # the shared dict while a fit in the background is between the two lines
+            value = fn()
+            self.cache[key] = value
+        return value
 
     def has_cached(self, key: tuple) -> bool:
         return (self.i.version,) + key in self.cache
@@ -210,13 +213,3 @@ class Analysis:
     def growth_tests_table(self) -> pd.DataFrame:
         return compare.tests_table([self.growth_result(p, m) for p in self.s.params
                                     for m in self.s.metrics])
-
-
-def nan_to_dash(v) -> str:
-    if v is None:
-        return "-"
-    if isinstance(v, (float, np.floating)):
-        if not np.isfinite(v):
-            return "-"
-        return f"{v:.4g}"
-    return str(v)

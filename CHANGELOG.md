@@ -9,6 +9,14 @@
 - The tooltip of a pot shows its new state (excluded or included) as soon as the mouse moves after the click.
 - The mixed model is no longer fitted again in the background after every click when nobody looks at it; a rare race at the end of a fit could leave the report waiting for it.
 - Results of earlier selections of pots are dropped instead of piling up in memory.
+- **Report without charts**: the tables started at the top of the first page, over the title and the notes, and a long table ran past the bottom margin. They now start under the notes; notes that fill the first page move the tables to the second.
+- **Export for R and Python**: treatments coded as numbers (01, 02, 03) became 1, 2, 3 in the scripts and no longer matched the order of the groups, so in R every treatment became a missing value; a genotype called NA was read as a missing value. Both scripts now read treatment, genotype and plant as text, and the CSV leaves missing values empty.
+- **Projects**: the Load page named the project only after it was saved again; a saved project could be read only by its owner (permissions 600) and now has those of any new file, or keeps those of the file it replaces. A project with damaged or hand-edited settings opens with what can be read instead of stopping half way.
+- **Mixed model**: an error during the fit left *Fitting the mixed model...* in the status bar and the Report page waiting; both now say that the fit failed. The Report page shows that the fit is running. The Charts page shows the table of every pair of groups on every day (it was computed but not shown). The buttons under the tables are named after them (*Terms (CSV)...*, *Means (CSV)...*), so that four fit in the tab.
+- The notes of the growth values go under the chart they refer to (the note on the area under the curve no longer appears under the growth rates).
+- Names of pots, groups and reasons with `<` or `&` are shown as written in the tooltip of the bench map and on the Load page.
+- Settings: the defaults of a new experiment also include alpha, error bars, text size, width and height of the charts (they had no control), and a file opened afterwards starts with them (they were read only when the app started).
+- Unused code removed.
 
 ## Desktop app 0.1.0 (2026-11-29)
 

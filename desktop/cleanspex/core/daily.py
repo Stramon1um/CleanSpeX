@@ -134,13 +134,6 @@ def group_day_means(daily: pd.DataFrame, params: list[str], selected: set[str] |
     return pd.DataFrame(rows, columns=cols)
 
 
-def day_numbers(dates, origin=None) -> np.ndarray:
-    """Days since ``origin`` (default: the first date)."""
-    d = pd.to_datetime(pd.Series(dates))
-    origin = d.min() if origin is None else pd.Timestamp(origin)
-    return ((d - origin).dt.total_seconds() / 86400.0).to_numpy()
-
-
 # --------------------------------------------------------------------------- #
 # Export formats
 # --------------------------------------------------------------------------- #

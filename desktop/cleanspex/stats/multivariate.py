@@ -89,10 +89,6 @@ class PCA:
         out.loc[_("Cumulative variance (%)")] = 100 * np.cumsum(self.explained)[:k]
         return out.rename_axis(_("parameter")).reset_index()
 
-    def scores_table(self) -> pd.DataFrame:
-        ids = [c for c in self.scores.columns if c not in self.loadings.columns]
-        return self.scores[ids + self.components()[:MAX_PCS]].copy()
-
 
 def listed(names: list[str], most: int = 6) -> str:
     text = ", ".join(names[:most])

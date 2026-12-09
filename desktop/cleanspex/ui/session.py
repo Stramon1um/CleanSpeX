@@ -79,7 +79,8 @@ class Session(QObject):
         p = example_path()
         self._load(p.read_bytes(), p.name, is_example=True)
 
-    def _load(self, raw: bytes, name: str, is_example: bool, state: dict | None = None) -> None:
+    def _load(self, raw: bytes, name: str, is_example: bool, state: dict | None = None,
+              project_path: str = "") -> None:
         data = read_planteye(raw, name)  # raises before anything changes
         self.data = data
         self._units = frozenset(data.units)
@@ -94,7 +95,7 @@ class Session(QObject):
         self.group_by = "treatment"
         self.palette = self.prefs.get("palette")
         self.params = list(data.main)
-        self.project_path = ""
+        self.project_path = project_path  # known before the pages hear of the new data
         if state:
             self._apply_state(state)
         self._recompute()
@@ -113,10 +114,7 @@ class Session(QObject):
 
     def open_project(self, path: str | Path) -> None:
         p = prj.load(path)
-        self._load(p.csv, p.source_name, bool(p.state.get("example")), p.state)
-        self.project_path = str(path)
-        self.modified = False
-        self.modifiedChanged.emit(False)
+        self._load(p.csv, p.source_name, bool(p.state.get("example")), p.state, str(path))
 
     def save_project(self, path: str | Path) -> None:
         prj.save(path, prj.Project(self.csv_bytes, self.state()))
@@ -146,21 +144,32 @@ class Session(QObject):
                 "pages": {k: dict(v) for k, v in self.page_states.items()}}
 
     def _apply_state(self, state: dict) -> None:
+        """The choices saved in a project; a value of the wrong kind (a damaged or edited
+        file) is ignored, so the experiment is never left half loaded."""
+        def as_dict(key: str) -> dict:
+            v = state.get(key)
+            return v if isinstance(v, dict) else {}
+
+        def as_list(key: str) -> list:
+            v = state.get(key)
+            return v if isinstance(v, list) else []
+
         known = set(self.data.parameters)
-        params = [p for p in state.get("parameters", []) if p in known]
-        self.params = params if params or "parameters" in state else list(self.data.main)
+        params = [p for p in as_list("parameters") if isinstance(p, str) and p in known]
+        saved = isinstance(state.get("parameters"), list)  # an empty list: none kept
+        self.params = params if params or saved else list(self.data.main)
         units = self._units
-        self.excluded = {str(u): str(r or "") for u, r in dict(state.get("excluded", {})).items()
+        self.excluded = {str(u): str(r or "") for u, r in as_dict("excluded").items()
                          if str(u) in units}
         by = state.get("group_by", "treatment")
         self.group_by = by if by in dl.GROUP_BY else "treatment"
         if self.group_by != "treatment" and not dl.has_genotypes(self.data.raw):
             self.group_by = "treatment"
-        self.custom_order = [str(g) for g in state.get("group_order", [])]
+        self.custom_order = [str(g) for g in as_list("group_order")]
         pal = state.get("palette", self.palette)
         self.palette = pal if pal in ("npg", "okabe", "gray") else self.palette
-        self.colors = {str(k): str(v) for k, v in dict(state.get("colors", {})).items()}
-        self.page_states = {str(k): dict(v) for k, v in dict(state.get("pages", {})).items()}
+        self.colors = {str(k): str(v) for k, v in as_dict("colors").items()}
+        self.page_states = {str(k): dict(v) for k, v in as_dict("pages").items() if isinstance(v, dict)}
 
     @property
     def title_name(self) -> str:

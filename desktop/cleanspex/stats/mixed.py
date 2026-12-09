@@ -53,9 +53,7 @@ class MixedResult:
     resid_var: float = np.nan
     loglik: float = np.nan
     shapiro_p: float = np.nan
-    converged: bool = True
     notes: list[str] = field(default_factory=list)
-    fixed: pd.Series = field(default_factory=pd.Series)  # REML fixed effects (reduced design)
 
     @property
     def icc(self) -> float:
@@ -64,10 +62,6 @@ class MixedResult:
 
     def ok(self) -> bool:
         return not self.terms.empty
-
-    def term_p(self, term: str) -> float:
-        row = self.terms[self.terms["term"] == term]
-        return float(row["p"].iloc[0]) if len(row) else np.nan
 
 
 def _formula(terms) -> str:
@@ -99,7 +93,6 @@ class _Fit:
     scale: float  # residual variance
     resid: np.ndarray  # conditional residuals (plant effect removed)
     lam: float
-    converged: bool = True
 
 
 class _Fitter:
@@ -287,14 +280,8 @@ def fit_mixed(daily: pd.DataFrame, param: str, selected, order: list[str] | None
     res.loglik = float(ml_full.llf) - len(data) * np.log(sc)
     beta = np.asarray(full.fe_params, float)
     cov = np.asarray(full.cov)
-    columns = [design_m.design_info.column_names[i] for i in keep]
-    fixed = pd.Series(sc * beta, index=columns)
-    if "Intercept" in fixed.index:
-        fixed["Intercept"] += c0
-    res.fixed = fixed
     res.plant_var = float(full.cov_re) * sc ** 2
     res.resid_var = float(full.scale) * sc ** 2
-    res.converged = bool(full.converged and ml_full.converged)
     resid = np.asarray(full.resid, float) * sc
     if 3 <= len(resid) <= 5000 and np.ptp(resid) > 0:
         res.shapiro_p = float(stats.shapiro(resid).pvalue)
@@ -339,7 +326,8 @@ def fit_mixed(daily: pd.DataFrame, param: str, selected, order: list[str] | None
         for (a, b, diff, s, z, p), pa in zip(items, adj):
             row = {"date": dt, "group1": a, "group2": b,
                    ("ratio" if res.log_scale else "diff"): float(np.exp(diff)) if res.log_scale else diff,
-                   "se": s, "z": z, "p": p, "p_adj": pa}
+                   # on the logarithm the SE is that of the log of the ratio
+                   ("se_log" if res.log_scale else "se"): s, "z": z, "p": p, "p_adj": pa}
             prow.append(row)
         if present:
             by_mean = sorted(present, key=lambda g: -float(est[idx[g]]))

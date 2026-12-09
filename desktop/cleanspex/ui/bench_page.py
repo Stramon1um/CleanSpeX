@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from html import escape
+
 import numpy as np
 import pandas as pd
 from PySide6.QtCore import Qt, QTimer
@@ -481,24 +483,26 @@ class BenchPage(QWidget):
         QToolTip.showText(QCursor.pos(), self._tooltip(unit), self.canvas)
 
     def _tooltip(self, unit: str) -> str:
+        """Rich text: names, groups and reasons are escaped (a reason "h<5 cm" stays whole)."""
         s = self.s
         pots = s.pots.set_index("unit")
-        lines = [f"<b>{unit}</b>", str(pots.at[unit, "group"]) if unit in pots.index else ""]
+        group = str(pots.at[unit, "group"]) if unit in pots.index else ""
+        lines = [f"<b>{escape(unit)}</b>", escape(group)]
         param, day = self.param.currentText(), self._day()
         if s.has_daily() and param and day is not None:
             m = bench.map_values(s.grouped, param, day, s.selected).set_index("unit")
             if unit in m.index:
                 v, r = m.at[unit, "value"], m.at[unit, "resid"]
-                lines.append(f"{param} ({format_date(day)}): {format_number(v)}")
+                lines.append(escape(f"{param} ({format_date(day)}): {format_number(v)}"))
                 if np.isfinite(r):
-                    lines.append(_("deviation from the group: {value}").format(
-                        value=format_number(r, signed=True)))
+                    lines.append(escape(_("deviation from the group: {value}").format(
+                        value=format_number(r, signed=True))))
         for r in self._outliers[self._outliers["unit"] == unit].itertuples(index=False):
-            lines.append(f"⚠ {kind_text(r.type)} ({format_date(r.date)}, z = "
-                         f"{format_number(r.z, signed=True)})")
+            lines.append(escape(f"⚠ {kind_text(r.type)} ({format_date(r.date)}, z = "
+                                f"{format_number(r.z, signed=True)})"))
         if unit in s.excluded:
-            lines.append(_("excluded") + (f": {s.excluded[unit]}" if s.excluded[unit] else ""))
-        lines.append(_("Click to include") if unit in s.excluded else _("Click to exclude"))
+            lines.append(escape(_("excluded") + (f": {s.excluded[unit]}" if s.excluded[unit] else "")))
+        lines.append(escape(_("Click to include") if unit in s.excluded else _("Click to exclude")))
         return "<br>".join(x for x in lines if x)
 
     def _save(self, ext: str) -> None:

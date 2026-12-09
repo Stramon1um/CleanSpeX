@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from html import escape
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
@@ -140,8 +141,8 @@ class LoadPage(QWidget):
         if d is None:
             return
         raw = d.raw
-        name = QLabel(f"<b>{d.name}</b>" + (f" &nbsp;—&nbsp; {self.s.title_name}"
-                                             if self.s.project_path else ""))
+        name = QLabel(f"<b>{escape(d.name)}</b>" + (f" &nbsp;—&nbsp; {escape(self.s.title_name)}"
+                                                     if self.s.project_path else ""))
         name.setObjectName("card")
         self.summary_lay.addWidget(name)
         if self.s.is_example:

@@ -372,6 +372,10 @@ def summary(groups: dict[str, np.ndarray], order: list[str]) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=["group", "n", "mean", "sd", "se", "ci95"])
 
 
+def letters_text(r: ComparisonResult) -> str:
+    return ", ".join(f"{t}: {lt}" for t, lt in r.letters.items())
+
+
 def result_row(r: ComparisonResult) -> dict:
     row = {_("parameter"): r.parameter, _("groups"): r.n_groups, "n": r.n_total,
            "ANOVA F": r.anova_F, "ANOVA p": r.anova_p,
@@ -382,7 +386,7 @@ def result_row(r: ComparisonResult) -> dict:
         for _i, e in r.two_way.iterrows():
             row[f"{e['effect']} {stat}"] = e["statistic"]
             row[f"{e['effect']} p"] = e["p"]
-    row[_("letters")] = ", ".join(f"{t}: {lt}" for t, lt in r.letters.items())
+    row[_("letters")] = letters_text(r)
     row[_("note")] = r.note
     return row
 

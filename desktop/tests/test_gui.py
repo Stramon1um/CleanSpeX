@@ -123,6 +123,10 @@ def test_workflow(window, qtbot, tmp_path, monkeypatch):
     assert not s.has_data()
     w.open_project(str(project))
     assert s.excluded == {SICK: "sick"} and s.group_by == "both" and "Hue [0-20]" in s.params
+    from PySide6.QtWidgets import QLabel
+
+    cards = [lab.text() for lab in w.load_page.summary.findChildren(QLabel) if lab.objectName() == "card"]
+    assert any("trial.cleanspex" in t for t in cards)  # the Load page names the project
     assert s.page_state("charts") == charts_state
     assert rp.captions.get(report.ReportFigure("time", "Height mm").id) == "My own caption."
     assert cp.kind.currentData() == charts_state["kind"] and not s.modified
@@ -172,6 +176,26 @@ def test_settings_and_theme(window, qtbot):
     assert w.stack.currentWidget() is w.settings_page
 
 
+def test_defaults_of_a_new_experiment(window):
+    """The chart defaults of the Settings are written there and a file opened afterwards
+    starts with them."""
+    w = window
+    sp = w.settings_page
+    sp.error.setCurrentIndex(sp.error.findData("sd"))
+    sp.alpha.setCurrentIndex(sp.alpha.findData(0.01))
+    sp.chart_font.setValue(11)
+    sp.width_cm.setValue(25.0)
+    sp.height_cm.setValue(9.5)
+    p = w.prefs
+    assert (p.get("chart_error"), p.get("stats_alpha"), p.get("chart_font_size")) == ("sd", 0.01, 11)
+    assert (p.get("chart_width_cm"), p.get("chart_height_cm")) == (25.0, 9.5)
+    w.open_example()
+    cp = w.charts_page
+    assert cp.error.currentData() == "sd" and cp.alpha.currentData() == 0.01
+    assert cp.font.value() == 11 and cp.width_cm.value() == 25.0 and cp.height_cm.value() == 9.5
+    assert not w.session.modified
+
+
 def test_project_keeps_the_original_file(tmp_path):
     """The project holds the PlantEye file byte for byte, also when it is not UTF-8."""
     from cleanspex import project as prj
@@ -185,6 +209,54 @@ def test_project_keeps_the_original_file(tmp_path):
     (tmp_path / "broken.cleanspex").write_bytes(b"not a zip")
     with pytest.raises(prj.ProjectError):
         prj.load(tmp_path / "broken.cleanspex")
+    import zipfile
+
+    with zipfile.ZipFile(tmp_path / "odd.cleanspex", "w") as z:
+        z.writestr(prj.DATA, raw)
+        z.writestr(prj.STATE, '{"format": "one"}')
+    with pytest.raises(prj.ProjectError):
+        prj.load(tmp_path / "odd.cleanspex")
+
+
+@pytest.mark.skipif(__import__("os").name != "posix", reason="POSIX permissions")
+def test_project_file_permissions(tmp_path):
+    """A project is readable as any file the user writes (not private like a temporary
+    file), and keeps the permissions of the file it replaces."""
+    import os
+    import stat
+
+    from cleanspex import project as prj
+
+    path = tmp_path / "p.cleanspex"
+    prj.save(path, prj.Project(b"unit,timestamp,treatment\n", {}))
+    mask = os.umask(0)
+    os.umask(mask)
+    assert stat.S_IMODE(path.stat().st_mode) == 0o666 & ~mask
+    path.chmod(0o640)
+    prj.save(path, prj.Project(b"unit,timestamp,treatment\n", {}))
+    assert stat.S_IMODE(path.stat().st_mode) == 0o640
+
+
+def test_project_with_odd_settings(window, tmp_path):
+    """Settings of the wrong kind (a file edited by hand) are ignored: the project opens."""
+    import json
+    import zipfile
+
+    from cleanspex import project as prj
+    from conftest import EXAMPLE
+
+    path = tmp_path / "odd.cleanspex"
+    state = {"format": 1, "parameters": "Height mm", "excluded": [SICK], "group_order": "x",
+             "colors": 3, "pages": {"charts": [1, 2], "bench": {"mode": "value"}}}
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr(prj.DATA, EXAMPLE.read_bytes())
+        z.writestr(prj.STATE, json.dumps(state))
+    w = window
+    w.open_project(str(path))
+    s = w.session
+    assert s.has_daily() and s.params == s.data.main and s.excluded == {} and s.colors == {}
+    assert s.page_state("bench") == {"mode": "value"} and s.page_state("charts") == {}
+    assert s.project_path == str(path) and w.bench_page.mode.currentData() == "value"
 
 
 def test_project_in_a_new_window(window, qtbot, tmp_path):
@@ -230,6 +302,37 @@ def test_looking_is_not_changing(window):
     first = lw.item(0).text()
     lw.model().moveRow(lw.model().index(0, 0).parent(), 0, lw.model().index(0, 0).parent(), 3)
     assert w.session.order()[0] != first and w.session.modified
+
+
+def test_tooltip_keeps_the_reason_whole(window):
+    """The tooltip is rich text: a reason with < or & is shown as written."""
+    w = window
+    w.open_example()
+    w.session.set_excluded(SICK, True, "height <5 cm & dry")
+    tip = w.bench_page._tooltip(SICK)
+    assert "height &lt;5 cm &amp; dry" in tip and tip.startswith(f"<b>{SICK}</b>")
+    w.session.set_modified(False)
+
+
+def test_mixed_fit_failure_is_reported(window, qtbot, monkeypatch):
+    """A fit that stops with an error clears the status bar and tells the report, which
+    would otherwise wait for it."""
+    w = window
+    w.open_example()
+    shown = []
+    monkeypatch.setattr("cleanspex.ui.charts_page.common.error",
+                        lambda parent, msg, *a, **k: shown.append(msg))
+
+    def broken(self, param):
+        raise RuntimeError("no luck")
+
+    monkeypatch.setattr("cleanspex.analysis.Analysis.mixed", broken)
+    w.show_page(4)  # the report has the table of the mixed model: it asks for the fit
+    qtbot.waitUntil(lambda: bool(shown), timeout=20000)
+    assert "no luck" in shown[0]
+    assert w.statusBar().currentMessage() == ""
+    assert "could not be fitted" in w.report_page.summary.text()
+    assert w.charts_page._mixed_parts[4].isEnabled()
 
 
 def test_clicking_pots_leaves_hidden_pages_alone(window, monkeypatch):
