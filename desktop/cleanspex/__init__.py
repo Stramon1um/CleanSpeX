@@ -1,6 +1,6 @@
 """CleanSpeX desktop: PlantEye data cleaning, exploration, statistics and reports."""
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 APP_NAME = "CleanSpeX"
 AUTHOR = "Mauro Maver, University of Verona"
 WEBSITE = "https://www.mauromaver.eu/CleanSpeX/"

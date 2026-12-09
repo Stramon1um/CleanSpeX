@@ -1,6 +1,6 @@
 [project]
 name = "cleanspex"
-version = "0.1.0"
+version = "0.2.0"
 description = "Cleaning, exploration, statistics and reports for PlantEye spectral phenotyping data"
 requires-python = ">=3.11"
 license = { text = "MIT" }

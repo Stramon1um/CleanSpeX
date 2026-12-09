@@ -1,6 +1,6 @@
 # Changelog
 
-## Desktop app, not released yet
+## Desktop app 0.2.0 (2026-12-09)
 
 ### Fixed
 - **Slow bench map**: every pot clicked recomputed, on the hidden Charts page, the chart and the tests of every day (one Tukey test per day and parameter), and refilled the hidden Export preview. On a trial of 384 pots and 25 days a click took 3.6 s; now 0.3 s (0.06 s on the example data). Hidden pages are updated when they are shown; several quick clicks draw the map once; the map itself is drawn a third faster.
