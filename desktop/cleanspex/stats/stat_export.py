@@ -69,6 +69,14 @@ def _quote(text: str) -> str:
     return json.dumps(str(text), ensure_ascii=False)
 
 
+# read as text, exactly as written: a treatment "01" stays "01", a genotype "NA" is a name
+TEXT_COLUMNS = ("plant", "treatment", "genotype")
+
+
+def _text_columns(data: LongData) -> list[str]:
+    return [c for c in TEXT_COLUMNS if c in data.frame.columns]
+
+
 def _header(data: LongData, csv_name: str, language: str) -> list[str]:
     cols = {"plant": "pot identifier (a:x:y), one plant per pot: the experimental unit",
             "bench_x": "column of the pot on the bench", "bench_y": "row of the pot on the bench",
@@ -79,7 +87,8 @@ def _header(data: LongData, csv_name: str, language: str) -> list[str]:
     fixed = " x ".join(data.factors + ["day"])
     lines = [f"Example analysis in {language}, written by {APP_NAME} {__version__} for this dataset.",
              "", f"Data: {csv_name} (long format: one row per plant, day and parameter; decimal",
-             "point, columns separated by commas; excluded pots are left out).", ""]
+             "point, columns separated by commas; an empty value is missing; excluded pots are",
+             "left out).", ""]
     lines += [f"  {c:<10} {cols.get(c, '')}" for c in data.frame.columns]
     lines += ["", f"Model: value ~ {fixed} + (1 | plant). The day is a factor (no assumption on the "
                   "shape of the growth curve); the plant has a random intercept because it is "
@@ -107,6 +116,7 @@ def comparisons(factors: list[str]) -> list[tuple[str, str, str]]:
 def r_script(data: LongData, csv_name: str) -> str:
     fixed = " * ".join(data.factors + ["day"])
     by = " + ".join(data.factors)
+    text = ", ".join(f'{c} = "character"' for c in _text_columns(data))
     lines = [f"# {ln}".rstrip() for ln in _header(data, csv_name, "R")]
     lines += ["", "# In RStudio: Session > Set Working Directory > To Source File Location.",
               "# From a terminal (Rscript) the folder of this script is used.",
@@ -116,8 +126,9 @@ def r_script(data: LongData, csv_name: str) -> str:
               "suppressPackageStartupMessages(library(lmerTest))  # lme4 with F tests (Satterthwaite)",
               'with_emmeans <- requireNamespace("emmeans", quietly = TRUE)',
               'if (!with_emmeans) message("Package emmeans is not installed: no comparison of means.")',
-              "", f"data <- read.csv({_quote(csv_name)}, fileEncoding = \"UTF-8\", "
-                  "stringsAsFactors = FALSE, colClasses = c(plant = \"character\"))"]
+              "", "# names as written (01 stays 01, NA is a name); an empty value is missing",
+              f"data <- read.csv({_quote(csv_name)}, fileEncoding = \"UTF-8\", "
+              f"stringsAsFactors = FALSE, na.strings = \"\", colClasses = c({text}))"]
     for f in data.factors:
         levels = ", ".join(_quote(v) for v in data.levels[f])
         lines += [f"data${f} <- factor(data${f}, levels = c({levels}))"]
@@ -159,7 +170,10 @@ def python_script(data: LongData, csv_name: str) -> str:
     for term, with_term, without in comparisons(fixed):
         lines += [f"    ({_quote(term)},", f"     {_quote(with_term)},", f"     {_quote(without)}),"]
     lines += ["]", f"MODEL = {_quote('value ~ ' + ' * '.join(fixed))}", "",
-              'data = pd.read_csv(DATA, dtype={"plant": str, "treatment": str, "genotype": str})',
+              "# names as written (01 stays 01, NA is a name); an empty value is missing",
+              "data = pd.read_csv(DATA, dtype={"
+              + ", ".join(f"{_quote(c)}: str" for c in _text_columns(data)) + "},",
+              '                   keep_default_na=False, na_values={"value": [""]})',
               "for name, levels in LEVELS.items():",
               "    data[name] = pd.Categorical(data[name], categories=levels)",
               'data["day_f"] = pd.Categorical(data["day"], categories=sorted(data["day"].unique()))',
@@ -211,7 +225,7 @@ def write(data: LongData, csv_path: str | Path) -> list[Path]:
     base = csv_path.stem[:-5] if csv_path.stem.endswith("_long") else csv_path.stem
     frame = data.frame.copy()
     frame["value"] = frame["value"].astype(float)
-    frame.to_csv(csv_path, index=False, encoding="utf-8", float_format="%.10g", na_rep="NA",
+    frame.to_csv(csv_path, index=False, encoding="utf-8", float_format="%.10g", na_rep="",
                  lineterminator="\n")
     files = [csv_path]
     for text, suffix in ((r_script(data, csv_path.name), ".R"),

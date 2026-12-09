@@ -47,9 +47,13 @@ class Growth:
     end: pd.Timestamp
     table: pd.DataFrame  # unit, group, n_days, auc, agr, rgr
     notes: list[str] = field(default_factory=list)
+    metric_notes: dict[str, list[str]] = field(default_factory=dict)  # the notes of each metric
 
     def values(self, metric: str) -> pd.DataFrame:
         return self.table[["unit", "group", metric]].rename(columns={metric: "value"})
+
+    def notes_of(self, metric: str) -> list[str]:
+        return list(self.metric_notes.get(metric, []))
 
 
 def _slope(x: np.ndarray, y: np.ndarray) -> float:
@@ -65,11 +69,11 @@ def per_plant_growth(daily: pd.DataFrame, param: str, start, end, selected) -> G
                 & daily["unit"].isin(set(selected))]
     days = sorted(sub["date"].unique())
     rows = []
-    notes = []
     if len(days) < 2:
-        notes.append(_("Choose a range with at least two scan days."))
+        note = _("Choose a range with at least two scan days.")
         return Growth(param, start, end, pd.DataFrame(columns=["unit", "group", "n_days", "auc",
-                                                               "agr", "rgr"]), notes)
+                                                               "agr", "rgr"]), [note],
+                      {m: [note] for m in METRICS})
     first, last = days[0], days[-1]
     incomplete = 0
     values = (pd.to_numeric(sub[param], errors="coerce").to_numpy(float) if param in sub.columns
@@ -96,11 +100,12 @@ def per_plant_growth(daily: pd.DataFrame, param: str, start, end, selected) -> G
         rgr = _slope(t, np.log(y)) if positive and len(y) >= 2 and (y > 0).all() else np.nan
         rows.append({"unit": units[idx[0]], "group": groups[idx[0]], "n_days": int(len(y)),
                      "auc": auc, "agr": agr, "rgr": rgr})
+    by_metric: dict[str, list[str]] = {}
     if incomplete:
-        notes.append(_("{n} plant(s) without a value on the first or the last day of the range "
-                       "have no area under the curve.").format(n=incomplete))
+        by_metric["auc"] = [_("{n} plant(s) without a value on the first or the last day of the "
+                              "range have no area under the curve.").format(n=incomplete)]
     if not positive:
-        notes.append(_("The relative growth rate needs values that are all positive."))
+        by_metric["rgr"] = [_("The relative growth rate needs values that are all positive.")]
     return Growth(param, pd.Timestamp(first), pd.Timestamp(last),
                   pd.DataFrame(rows, columns=["unit", "group", "n_days", "auc", "agr", "rgr"]),
-                  notes)
+                  [n for m in METRICS if m in by_metric for n in by_metric[m]], by_metric)

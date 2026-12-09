@@ -27,7 +27,7 @@ from matplotlib.figure import Figure
 from cleanspex import APP_NAME, __version__
 from cleanspex.analysis import METRICS, Analysis
 from cleanspex.charts import bench_map, groups, multivariate as cmv, timecourse
-from cleanspex.charts.style import ChartOptions, chart_colors, error_name, fit_letters, tight
+from cleanspex.charts.style import ChartOptions, chart_colors, error_name, fit_letters
 from cleanspex.i18n import N_, _, format_date, ngettext
 from cleanspex.stats import compare, growth, mixed
 
@@ -307,9 +307,7 @@ def auto_caption(spec: ReportSpec, f) -> str:
                       "by {g}.").format(metric=_(growth.METRICS[f.metric]), param=f.param,
                                        start=format_date(a.s.start), end=format_date(a.s.end, "long"),
                                        unit=unit, g=group_word)]
-            notes = a.growth(f.param).notes
-            if f.metric == "rgr" or f.metric == "auc":
-                bits += [n for n in notes if ("relative" in n) == (f.metric == "rgr")]
+            bits += a.growth(f.param).notes_of(f.metric)
         bits.append(_what(spec))
         if _design_text(spec, "group"):
             bits.append(_design_text(spec, "group"))
@@ -658,7 +656,9 @@ def pages(spec: ReportSpec) -> list[tuple[str, list]]:
     m = _Measure()
     text_w = (PAGE_CM[0] - 2 * MARGIN_CM) / 2.54 * 72
     room = (PAGE_CM[1] - 2 * MARGIN_CM) / 2.54 * 72 - 40  # points per page
-    current, used = [], 30.0  # the "Statistics" heading of the page
+    heading = 30.0  # the "Statistics" heading of the page
+    # without charts the tables start on the first page, under the title and the notes
+    current, used = [], heading + (0.0 if out else _header_points(spec))
     for title, note, df in tables:
         lay = _layout_table(title, note, df, text_w, m)
         head = 16 + len(lay.note) * 10.5 + 4 + _row_height(lay.header)
@@ -666,9 +666,10 @@ def pages(spec: ReportSpec) -> list[tuple[str, list]]:
         first = True
         while start < len(lay.rows) or (first and not lay.rows):
             need = head + (_row_height(lay.rows[start]) if start < len(lay.rows) else 0)
-            if current and used + need > room:
+            # a full page moves on; so does the first one when its header leaves no room
+            if (current or used > heading) and used + need > room:
                 out.append(("tables", current))
-                current, used = [], 30.0
+                current, used = [], heading
             used += head
             end = start
             while end < len(lay.rows) and used + _row_height(lay.rows[end]) <= room:
@@ -696,11 +697,13 @@ def new_page_figure(dpi: float = 72) -> Figure:
     return Figure(figsize=(PAGE_CM[0] / 2.54, PAGE_CM[1] / 2.54), dpi=dpi, facecolor="white")
 
 
-def _header_height(spec: ReportSpec) -> float:
+def _header_points(spec: ReportSpec) -> float:
+    """Height in points of what ``draw_page`` puts above the content of the first page:
+    title, the lines under it and the notes."""
     n_small = len([ln for line in header_lines(spec) for ln in _wrap(line, WRAP + 10)])
     n_notes = len(_wrap(spec.notes.strip())) if spec.notes.strip() else 0
-    return (_pt(26) + (len(_title_lines(spec)) - 1) * _pt(21) + n_small * _pt(11.5)
-            + (n_notes * _pt(13) + _pt(6) if n_notes else 0) + _pt(10))
+    return (26 + (len(_title_lines(spec)) - 1) * 21 + n_small * 11.5
+            + (n_notes * 13 + 6 if n_notes else 0) + 10)
 
 
 def draw_page(fig: Figure, spec: ReportSpec, index: int, pages_cache=None) -> None:
@@ -736,7 +739,7 @@ def draw_page(fig: Figure, spec: ReportSpec, index: int, pages_cache=None) -> No
         slot = (y - bottom) / spec.per_page
         for j, k in enumerate(items):
             _draw_slot(fig, spec, k, left, right, y - j * slot, slot)
-    else:
+    elif items:  # a first page filled by its notes holds no table
         fig.text(left, y, _("Statistics"), fontsize=13, fontweight="bold", va="top")
         y -= _pt(30)
         for lay, start, end, first in items:
@@ -915,7 +918,6 @@ def write_html(spec: ReportSpec, path: str) -> None:
 def write_docx(spec: ReportSpec, path: str) -> None:
     """A Word document: charts as pictures, captions and tables as editable text."""
     from docx import Document
-    from docx.enum.section import WD_ORIENT  # noqa: F401  (kept portrait)
     from docx.enum.text import WD_BREAK
     from docx.shared import Cm, Pt, RGBColor
 
@@ -1019,4 +1021,4 @@ def example_spec(data, daily) -> ReportSpec:
 
 
 __all__ = ["FORMATS", "ReportSpec", "ReportFigure", "write", "caption", "auto_caption", "pages",
-           "draw_page", "example_spec", "tight"]
+           "draw_page", "example_spec"]

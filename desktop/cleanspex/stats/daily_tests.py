@@ -16,7 +16,7 @@ import pandas as pd
 
 from cleanspex.i18n import _, format_date
 from cleanspex.stats.compare import (ComparisonResult, Design, compare_groups, holm,
-                                     result_row, stars)
+                                     letters_text, stars)
 
 
 def values_by_group(table: pd.DataFrame, value_col: str, order: list[str],
@@ -92,8 +92,6 @@ def day_tests_table(all_tests: list[DayTests]) -> pd.DataFrame:
     for t in all_tests:
         for k, (d, r) in enumerate(zip(t.dates, t.results)):
             row = {_("parameter"): t.parameter, _("date"): format_date(d, "iso")}
-            base = result_row(r)
-            base.pop(_("parameter"), None)
             stat = r.statistic_name
             row.update({_("groups"): r.n_groups, "n": r.n_total, stat: r.statistic, "p": r.p,
                         _("p (Holm across days)"): t.p_adj[k]})
@@ -104,7 +102,7 @@ def day_tests_table(all_tests: list[DayTests]) -> pd.DataFrame:
                 row[f"{e} p ({_('Holm across days')})"] = adj[k]
             row[_("Shapiro-Wilk p (residuals)")] = r.shapiro_p
             row[_("Levene p")] = r.levene_p
-            row[_("letters")] = base[_("letters")]
+            row[_("letters")] = letters_text(r)
             row[_("note")] = r.note
             rows.append(row)
     return pd.DataFrame(rows)

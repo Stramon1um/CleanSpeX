@@ -176,7 +176,7 @@ panel each, at most 40) and choose the **type**:
   *when* groups differ; the mixed model tests the time course as a whole.
 
 The **Statistics** tab holds the tests of the chart shown (and, below, every pair with its
-adjusted p); *Export table (CSV)...* saves them.
+adjusted p); the button under each table (*Tests (CSV)...*, *Pairs (CSV)...*) saves it.
 
 ### Mixed model
 
@@ -192,8 +192,10 @@ part is `treatment × genotype × day`.
   maximum likelihood. A significant *group × day* interaction means the groups grow differently.
 - The **estimated means** of every group on every day and the **comparisons within each day**
   (Wald z tests, Holm-adjusted within the day, with letters) come from the model fitted by REML.
-- The second table gives the variance between plants, the residual variance, the ICC (share of
-  the variance due to the plants), the Shapiro-Wilk test of the residuals and the notes of the fit.
+- Four tables: the tests of the terms; the variance between plants, the residual variance, the
+  ICC (share of the variance due to the plants), the Shapiro-Wilk test of the residuals and the
+  notes of the fit; the estimated means with their letters; every pair of groups on every day,
+  with the difference (the ratio on the logarithm), its standard error and the adjusted p.
 - *Mixed model on the logarithm*: for parameters that are always positive and grow exponentially
   (leaf area, biomass), the model works on relative differences; means become geometric means and
   differences become ratios.
@@ -273,8 +275,10 @@ The preview on the right shows the pages as in the PDF; *Previous* and *Next* mo
 - **Export for R and Python...** writes a long CSV (plant, bench position, treatment, genotype,
   date, day, parameter, value) and two scripts written for these data: the mixed model in R
   (lme4, lmerTest, emmeans with the comparisons within each day) and in Python (statsmodels, with
-  the likelihood-ratio tests), with the grouping and the order of the groups. A script you edited
-  is never replaced: a new one gets a number.
+  the likelihood-ratio tests), with the grouping and the order of the groups. Both read
+  treatments, genotypes and plants as text, as written (a treatment *01* stays *01*, a genotype
+  called *NA* is not a missing value); an empty value is missing. A script you edited is never
+  replaced: a new one gets a number.
 
 CSV files use `,` as separator (or `;`, in Settings) and `.` as decimal mark.
 
@@ -290,8 +294,10 @@ project can be sent to a colleague: it holds the data.
 ## 10. Settings
 
 Theme (light, dark, same as the system), accent colour, text size, CSV separator, and the defaults
-of a new experiment: palette, test and PNG resolution. The texts of the app are ready for other
-languages; only English is available for now.
+of a new experiment: palette, test, alpha, error bars, text size, width and height of the saved
+charts, PNG resolution. A file opened afterwards starts with them; a project keeps the choices
+saved in it. The texts of the app are ready for other languages; only English is available for
+now.
 
 ## 11. Files written by CleanSpeX
 
@@ -336,9 +342,10 @@ languages; only English is available for now.
 - *The file cannot be used*: the message names the missing column, or says that no date or no
   pot position could be read.
 - *Values that are not numbers*: a decimal comma in the PlantEye export; change it to a dot.
-- *The mixed model did not converge*, or *the variance between plants is estimated at zero*:
-  read the results with care, use fewer days, or the logarithm for parameters that grow
-  exponentially.
+- *The variance between plants is estimated at (almost) zero*: read the results with care, use
+  fewer days, or the logarithm for parameters that grow exponentially.
+- *The mixed model could not be fitted*: the Report page says so; untick the table of the mixed
+  model to save the report without it.
 - Unexpected errors are shown in a window and written to the log
   (`~/Library/Application Support/CleanSpeX/CleanSpeX/CleanSpeX.log` on macOS).
 - Bug reports and suggestions: [GitHub issues](https://github.com/Stramon1um/CleanSpeX/issues).

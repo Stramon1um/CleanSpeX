@@ -137,11 +137,3 @@ def find_outliers(daily: pd.DataFrame, param: str, selected, z: float = OUTLIER_
     res = pd.concat(found, ignore_index=True)
     order = np.argsort(-np.abs(res["z"].to_numpy()), kind="stable")
     return res.iloc[order].reset_index(drop=True)
-
-
-def flagged_pots(outliers: pd.DataFrame) -> dict[str, list[dict]]:
-    """Outliers per pot, most extreme first."""
-    out: dict[str, list[dict]] = {}
-    for r in outliers.to_dict("records"):
-        out.setdefault(str(r["unit"]), []).append(r)
-    return out

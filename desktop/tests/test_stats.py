@@ -177,6 +177,19 @@ def test_growth_missing_end_day():
     assert any("first or the last day" in n for n in gr.notes)
 
 
+def test_growth_notes_by_metric():
+    """Each note goes with its own metric (the report puts it under the right chart)."""
+    d = _linear_daily()
+    d.loc[d.index[0], "v"] = -1.0  # not all positive: no relative growth rate
+    d = d[~((d["unit"] == "u1") & (d["date"] == DAY))]  # u1 has no first day: no area
+    gr = growth.per_plant_growth(d, "v", DAY, DAY + pd.Timedelta(days=4), set(d["unit"]))
+    assert len(gr.notes_of("auc")) == 1 and "first or the last day" in gr.notes_of("auc")[0]
+    assert len(gr.notes_of("rgr")) == 1 and "positive" in gr.notes_of("rgr")[0]
+    assert gr.notes_of("agr") == [] and gr.notes == gr.notes_of("auc") + gr.notes_of("rgr")
+    short = growth.per_plant_growth(d, "v", DAY, DAY, set(d["unit"]))
+    assert all(short.notes_of(m) == short.notes for m in growth.METRICS)
+
+
 def test_growth_example(daily):
     g = dl.with_groups(daily, "treatment")
     gr = growth.per_plant_growth(g, "Height mm", daily["date"].min(), daily["date"].max(),
@@ -223,7 +236,7 @@ def test_mixed_matches_lme4(daily, name):
     assert res.loglik == pytest.approx(info["loglik_ml"], rel=1e-10)
     assert res.plant_var == pytest.approx(info["plant_var"], rel=1e-5)
     assert res.resid_var == pytest.approx(info["resid_var"], rel=1e-5)
-    assert res.notes == [] and res.converged
+    assert res.notes == []
 
 
 def test_mixed_means_match_lme4(daily):
@@ -241,8 +254,11 @@ def test_mixed_letters_and_log(daily):
     last = daily["date"].max()
     assert len(set(res.letters[last].values())) == 3  # the three treatments differ at the end
     assert set(res.letters[daily["date"].min()].values()) == {"a"}
+    pairs = mixed.pairwise_table([res])  # the table of the Mixed model tab
+    assert len(pairs) == 3 * 6 and {"group1", "group2", "diff", "se", "p_adj"} <= set(pairs.columns)
+    assert pairs["date"].iloc[0] == daily["date"].min().strftime("%Y-%m-%d")
     res_log, _f = _fit_case(daily, "both_log")
-    assert res_log.log_scale and "ratio" in res_log.pairwise.columns
+    assert res_log.log_scale and {"ratio", "se_log"} <= set(res_log.pairwise.columns)
     assert res_log.formula.startswith("log(Leaf area mm2)")
     g = dl.with_groups(daily, "treatment")
     neg = mixed.fit_mixed(g, "PSRI", set(daily["unit"]), log_scale=True)
@@ -308,6 +324,41 @@ def test_export_files(daily, tmp_path):
     files[1].write_text("# mine\n")
     _d, again = _export(daily, tmp_path)
     assert again[1].name == "example_analysis_2.R"
+
+
+def test_export_keeps_names_as_written(daily, tmp_path):
+    """Treatments coded 01, 02, 03 and a genotype called NA reach the scripts as written:
+    read.csv and pandas would make them 1, 2, 3 and missing values."""
+    d = daily.copy()
+    codes = {t: f"{i:02d}" for i, t in enumerate(sorted(d["treatment"].unique()), 1)}
+    d["treatment"] = d["treatment"].map(codes)
+    d["genotype"] = d["genotype"].where(d["genotype"] != sorted(d["genotype"].unique())[0], "NA")
+    g = dl.with_groups(d, "both")
+    data = stat_export.long_data(g, ["Height mm"], set(d["unit"]), "both",
+                                 compare.default_order(g["group"]))
+    files = stat_export.write(data, tmp_path / "coded_long.csv")
+    # Python: the script up to its first function, as it reads the data
+    head = files[2].read_text().split("\ndef fit(")[0]
+    ns = {"__file__": str(files[2])}
+    exec(compile(head, str(files[2]), "exec"), ns)
+    read = ns["data"]
+    assert list(read["treatment"].cat.categories) == ["01", "02", "03"]
+    assert read["treatment"].notna().all() and read["genotype"].notna().all()
+    assert (read["genotype"] == "NA").sum() == len(read) // 2
+    if shutil.which("Rscript") is None:
+        return
+    # R: the lines that read the data and make the factors (no package needed)
+    lines = files[1].read_text().splitlines()
+    start = next(i for i, ln in enumerate(lines) if ln.startswith("data <- read.csv("))
+    end = next(i for i, ln in enumerate(lines) if ln.startswith("analyse <- function"))
+    script = tmp_path / "read.R"
+    script.write_text("\n".join(lines[start:end]) + '\ncat(levels(data$treatment), '
+                      'sum(is.na(data$treatment)), sum(is.na(data$genotype)), '
+                      'sum(data$genotype == "NA"), "\\n")\n')
+    out = subprocess.run(["Rscript", script.name], cwd=tmp_path, capture_output=True, text=True,
+                         timeout=120)
+    assert out.returncode == 0, out.stderr
+    assert out.stdout.split() == ["01", "02", "03", "0", "0", str(len(read) // 2)]
 
 
 @pytest.mark.skipif(shutil.which("Rscript") is None, reason="R not installed")

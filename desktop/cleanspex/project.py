@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as _dt
 import json
 import os
+import stat
 import tempfile
 import zipfile
 from dataclasses import dataclass, field
@@ -44,6 +45,15 @@ class Project:
         return str(self.state.get("source_name") or "planteye.csv")
 
 
+def _file_mode(path: Path) -> int:
+    try:
+        return stat.S_IMODE(path.stat().st_mode)
+    except OSError:
+        mask = os.umask(0)
+        os.umask(mask)
+        return 0o666 & ~mask
+
+
 def save(path: str | Path, project: Project) -> None:
     """Write the project; the old file is replaced only once the new one is complete."""
     path = Path(path)
@@ -56,6 +66,9 @@ def save(path: str | Path, project: Project) -> None:
         with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as z:
             z.writestr(DATA, project.csv)
             z.writestr(STATE, json.dumps(state, ensure_ascii=False, indent=1, default=str))
+        # the temporary file is private (0600): the project gets the permissions of the file
+        # it replaces, or those of any new file, so that a colleague can open it
+        os.chmod(tmp, _file_mode(path))
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
@@ -75,7 +88,11 @@ def load(path: str | Path) -> Project:
         raise ProjectError(_("The project file is damaged ({error}).").format(error=e)) from e
     if not isinstance(state, dict):
         raise ProjectError(_("The project settings are damaged."))
-    if int(state.get("format", 1)) > FORMAT:
+    try:
+        version = int(state.get("format", 1))
+    except (TypeError, ValueError):
+        raise ProjectError(_("The project settings are damaged.")) from None
+    if version > FORMAT:
         raise ProjectError(_("This project was saved by a newer version of CleanSpeX: "
                              "update the app to open it."))
     return Project(csv, state)

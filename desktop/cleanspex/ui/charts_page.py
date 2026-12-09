@@ -10,13 +10,13 @@ from __future__ import annotations
 from pathlib import Path
 
 import pandas as pd
-from PySide6.QtCore import Qt, QThreadPool, QTimer
+from PySide6.QtCore import Qt, QThreadPool, QTimer, Signal
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QDoubleSpinBox, QFileDialog, QFormLayout,
                                QGroupBox, QLabel, QLineEdit, QListWidget, QListWidgetItem,
                                QPushButton, QScrollArea, QSpinBox, QSplitter, QTabWidget,
                                QVBoxLayout, QWidget)
 
-from cleanspex.analysis import CORR_SOURCES, METRICS, Analysis, Inputs, Settings
+from cleanspex.analysis import METRICS, Analysis, Inputs, Settings
 from cleanspex.charts import groups, multivariate as cmv, timecourse
 from cleanspex.charts.style import ERROR_BARS, ChartOptions, error_name
 from cleanspex.core import daily as dl
@@ -35,6 +35,8 @@ SOURCES = {"day": N_("Values on the chosen day"), "auc": N_("Area under the curv
 
 
 class ChartsPage(QWidget):
+    mixedFailed = Signal(str)  # a fit in the background stopped with an error
+
     def __init__(self, session, *_args):
         super().__init__()
         self.s = session
@@ -199,9 +201,12 @@ class ChartsPage(QWidget):
         self.saver = cv.SaveButtons(self._save)
         cl.addLayout(common.row(self.saver))
         self.tabs.addTab(chart_tab, _("Chart"))
-        self.tabs.addTab(self._table_tab("stats"), _("Statistics"))
-        self.tabs.addTab(self._table_tab("mixed", 3), _("Mixed model"))
-        self.tabs.addTab(self._table_tab("multi"), _("Multivariate"))
+        # every table has its button, named after it (four alike would not fit nor tell apart)
+        self.tabs.addTab(self._table_tab("stats", [N_("Tests"), N_("Pairs")]), _("Statistics"))
+        self.tabs.addTab(self._table_tab("mixed", [N_("Terms"), N_("Variances"), N_("Means"),
+                                                   N_("Pairs")]), _("Mixed model"))
+        self.tabs.addTab(self._table_tab("multi", [N_("Correlations"), N_("PCA")]),
+                         _("Multivariate"))
         self.tabs.currentChanged.connect(lambda _i: self.refresh_tables())
         split.addWidget(self.tabs)
         split.setSizes([400, 880])
@@ -223,6 +228,9 @@ class ChartsPage(QWidget):
         self._timer.setSingleShot(True)
         self._timer.setInterval(150)
         self._timer.timeout.connect(self.update_all)
+        # a new experiment starts from the defaults of the Settings (a project then restores
+        # its own choices on stateLoaded)
+        session.dataChanged.connect(self._defaults)
         for sig in (session.dataChanged, session.dailyChanged, session.groupingChanged):
             sig.connect(self.refresh)
         # pots excluded or included: the lists of parameters and days stay as they are
@@ -247,21 +255,22 @@ class ChartsPage(QWidget):
         for w in row:
             w.setVisible(on)
 
-    def _table_tab(self, name: str, n: int = 2) -> QWidget:
+    def _table_tab(self, name: str, tables: list[str]) -> QWidget:
         w = QWidget()
         lay = QVBoxLayout(w)
         top = common.hint_label("")
         lay.addWidget(top)
         models, views = [], []
-        for _k in range(n):
+        for _k in tables:
             m = common.DataFrameModel()
             v = common.make_table(m)
             lay.addWidget(v, 1)
             models.append(m)
             views.append(v)
         buttons = []
-        for k in range(n):
-            b = QPushButton(_("Export table (CSV)..."))
+        for k, label in enumerate(tables):
+            b = QPushButton(_("{table} (CSV)...").format(table=_(label)))
+            b.setToolTip(_("Export this table as CSV"))
             b.clicked.connect(lambda _c=False, n=name, i=k: self._export_table(n, i))
             buttons.append(b)
         fit = None
@@ -546,7 +555,6 @@ class ChartsPage(QWidget):
             models[k].set_frame(_display(df) if df is not None else None)
             views[k].setVisible(df is not None)
             buttons[k].setVisible(df is not None)
-            buttons[k].setProperty("frame_index", k)
         self._frames = getattr(self, "_frames", {})
         self._frames[name] = frames
 
@@ -580,13 +588,16 @@ class ChartsPage(QWidget):
         missing = [p for p in a.s.params if not a.mixed_ready(p)]
         text = _("value ~ group × day + (1 | plant), days from {start} to {end}. Every term "
                  "is tested with a likelihood-ratio test (type II, ML); the estimated means and "
-                 "the comparisons within each day come from the REML fit (Holm within the day)."
+                 "the comparisons within each day come from the REML fit (Holm within the day). "
+                 "Tables: the tests of the terms, the variances, the means with their letters, "
+                 "every pair of groups on every day."
                  ).format(start=format_date(a.s.start), end=format_date(a.s.end, "long"))
         if missing:
             text += " " + _("Fitting: {names}...").format(names=", ".join(missing))
         if not ready:
             return text, []
-        return text, [mixed.terms_table(ready), mixed.model_table(ready), mixed.means_table(ready)]
+        return text, [mixed.terms_table(ready), mixed.model_table(ready), mixed.means_table(ready),
+                      mixed.pairwise_table(ready)]
 
     def _multi_tables(self, a):
         if a is None:
@@ -630,7 +641,7 @@ class ChartsPage(QWidget):
         if done is not None and done not in self._pending_fit:
             self._pending_fit.append(done)
         if not todo:
-            self._fit_done(None, None)
+            self._fit_done()
             return
         if self._worker is not None and not self._worker.finished:
             return  # the running fit calls back; the rest is fitted at the next refresh
@@ -642,7 +653,7 @@ class ChartsPage(QWidget):
         self._worker.signals.failed.connect(self._fit_failed)
         QThreadPool.globalInstance().start(self._worker)
 
-    def _fit_done(self, _tag, _result) -> None:
+    def _fit_done(self, _result=None) -> None:
         _top, _m, _v, _b, fit = self._mixed_parts
         fit.setEnabled(True)
         self.window().statusBar().clearMessage()
@@ -662,10 +673,13 @@ class ChartsPage(QWidget):
         for cb in callbacks:
             cb()
 
-    def _fit_failed(self, _tag, message: str) -> None:
+    def _fit_failed(self, message: str) -> None:
         _top, _m, _v, _b, fit = self._mixed_parts
         fit.setEnabled(True)
+        self.window().statusBar().clearMessage()
+        # whoever waited (the report) is told, not called back: it would only fit again
         self._pending_fit = []
+        self.mixedFailed.emit(message)
         common.error(self, _("The mixed model could not be fitted: {error}").format(error=message))
 
     # ------------------------------------------------------------------ manual screenshots

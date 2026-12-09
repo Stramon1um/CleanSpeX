@@ -10,8 +10,8 @@ import matplotlib
 matplotlib.use("QtAgg")
 from matplotlib.backends.backend_qtagg import FigureCanvasQTAgg  # noqa: E402
 from matplotlib.figure import Figure  # noqa: E402
-from PySide6.QtCore import QTimer, Signal  # noqa: E402
-from PySide6.QtWidgets import QFileDialog, QPushButton, QSizePolicy, QVBoxLayout, QWidget  # noqa: E402
+from PySide6.QtCore import QTimer  # noqa: E402
+from PySide6.QtWidgets import QFileDialog, QPushButton, QSizePolicy, QWidget  # noqa: E402
 
 from cleanspex.charts.style import save_figure, tight  # noqa: E402
 from cleanspex.i18n import _  # noqa: E402
@@ -22,8 +22,6 @@ FORMATS = {"png": "PNG (*.png)", "pdf": "PDF (*.pdf)", "svg": "SVG (*.svg)"}
 
 class Canvas(FigureCanvasQTAgg):
     """Redraws its content (``draw_fn``) when the size changes, so the layout fits."""
-
-    resized = Signal()
 
     def __init__(self):
         self.figure = Figure(figsize=(6, 4), dpi=100)
@@ -97,14 +95,6 @@ class SaveButtons(QWidget):
     def setEnabled(self, on: bool) -> None:  # noqa: N802
         for b in self.buttons.values():
             b.setEnabled(on)
-
-
-def canvas_box(canvas: Canvas) -> QWidget:
-    w = QWidget()
-    lay = QVBoxLayout(w)
-    lay.setContentsMargins(0, 0, 0, 0)
-    lay.addWidget(canvas, 1)
-    return w
 
 
 class PageView(QWidget):

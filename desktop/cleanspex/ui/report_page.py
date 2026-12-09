@@ -94,7 +94,7 @@ class ReportPage(QWidget):
         self.per_page.addItem(_("1 chart per page"), 1)
         self.per_page.addItem(_("2 charts per page"), 2)
         self.fmt = QComboBox()
-        for key, name in report.FORMATS.items():
+        for key in report.FORMATS:
             label = {"pdf": _("PDF (ready to print)"), "docx": _("Word (.docx, editable text)"),
                      "html": _("HTML (one file, opens in a browser)")}[key]
             self.fmt.addItem(label, key)
@@ -150,6 +150,7 @@ class ReportPage(QWidget):
             sig.connect(self._changed)
         session.dataChanged.connect(self._new_data)
         session.stateLoaded.connect(self.restore)
+        charts_page.mixedFailed.connect(self._mixed_failed)
 
     # ------------------------------------------------------------------ state
     def _new_data(self) -> None:
@@ -230,11 +231,10 @@ class ReportPage(QWidget):
             self.cap_list.clear()
             self.canvas.redraw()
             return
-        if self.table_boxes["mixed"].isChecked():
-            a = spec.a
-            if any(not a.mixed_ready(p) for p in a.s.params):
-                self.summary.setText(_("Fitting the mixed model..."))
-                self.charts.fit_mixed(done=self.rebuild)
+        fitting = self.table_boxes["mixed"].isChecked() and any(
+            not spec.a.mixed_ready(p) for p in spec.a.s.params)
+        if fitting:  # the pages are laid out again when the fit is done
+            self.charts.fit_mixed(done=self.rebuild)
         try:
             self._pages = report.pages(spec)
         except Exception as e:  # shown, not fatal
@@ -250,8 +250,16 @@ class ReportPage(QWidget):
         text += ", " + ngettext("{n} page", "{n} pages", len(self._pages)).format(n=len(self._pages))
         if edited:
             text += "; " + ngettext("{n} caption edited", "{n} captions edited", edited).format(n=edited)
-        self.summary.setText(text + ".")
+        text += "."
+        if fitting:
+            text += " " + _("Fitting the mixed model...")
+        self.summary.setText(text)
         self._go(min(self._page, len(self._pages) - 1))
+
+    def _mixed_failed(self, message: str) -> None:
+        if self.table_boxes["mixed"].isChecked():
+            self.summary.setText(_("The mixed model could not be fitted ({error}). Untick its "
+                                   "table to save the report without it.").format(error=message))
 
     def _draw_page(self, fig) -> None:
         if not self._spec or not self._pages:
