@@ -12,7 +12,7 @@ CleanSpeX addresses a recurring need in spectral phenotyping workflows: the raw 
 
 ## Desktop app
 
-The same pipeline is also a desktop application (Python, tested on macOS, written to be built for Windows and Linux too), in [`desktop/`](desktop/README.md). Besides the steps of the web app it has statistics and a report: ANOVA or Kruskal-Wallis with significance letters on any day, two-way tests for treatment × genotype, tests on every day with Holm's adjustment, a linear mixed model over the days with the plant as random effect, growth rates and area under the curve per plant, correlation matrix and PCA, a report as PDF, Word or HTML with captions written from the data, an export for R and Python with ready-made scripts, and project files that keep excluded pots (with the reason) and every choice. See the [user manual](desktop/docs/MANUAL.md).
+The same pipeline is also a desktop application (Python, tested on macOS), with statistics over time, a mixed model, growth rates, correlation and PCA, and a report as PDF, Word or HTML. It has its own repository: [CleanSpex-Desktop](https://github.com/Stramon1um/CleanSpex-Desktop).
 
 ## Privacy
 
